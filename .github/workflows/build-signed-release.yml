@@ -1,23 +1,18 @@
 name: Build owner-signed v153 market APK
 on:
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Candidate source branch or commit
-        required: true
-        default: transfer/owner-v152-r5-lossless
-        type: string
 permissions:
   contents: read
 jobs:
   signed-release:
+    if: github.ref == 'refs/heads/release/owner-v153-feedback-market' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Checkout exact candidate source
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:

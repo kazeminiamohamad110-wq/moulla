@@ -1,8 +1,5 @@
 name: Owner approved v153 feedback Worker deployment
 on:
-  push:
-    branches: [transfer/owner-v152-r5-lossless]
-    paths: [.github/workflows/owner-cloudflare-live-deploy.yml, online-content/worker.js, online-content/cloudflare-dashboard-single-file.js, scripts/test_v153_feedback.mjs]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy-existing-worker:
-    if: github.ref == 'refs/heads/transfer/owner-v152-r5-lossless' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/release/owner-v153-feedback-market' || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
