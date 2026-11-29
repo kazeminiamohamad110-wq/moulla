@@ -50,7 +50,7 @@ jobs:
           python3 optimization/prepare_lossless_assets.py
       - name: Restore owner signing key into ephemeral runner storage
         env:
-          KEY_DATA: ${{ secrets.PMM_KEYSTORE_BASE64 }}
+          KEY_DATA: ${{ secrets.PMM_KEYSTORE_BASE64_V2 || secrets.PMM_KEYSTORE_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
