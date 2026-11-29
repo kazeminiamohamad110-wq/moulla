@@ -14,8 +14,8 @@ android {
         applicationId 'ir.nahj.towhidkarbordi'
         minSdk 23
         targetSdk 34
-        versionCode 152
-        versionName '1.0.2'
+        versionCode 153
+        versionName '1.0.3'
     }
     signingConfigs {
         release {
@@ -24,7 +24,7 @@ android {
                 storePassword storePass
                 keyAlias keyAliasName
                 keyPassword keyPass
-                storeType 'pkcs12'
+                storeType = (System.getenv('PMM_KEYSTORE_TYPE') ?: 'pkcs12')
             }
         }
     }

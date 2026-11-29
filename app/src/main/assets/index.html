@@ -2159,6 +2159,25 @@ html,body{height:100%;margin:0;padding:0!important;overflow:hidden;background:#1
 /* The original 201-card carousel stays untouched; only its active poster
    becomes hidden while the stable top-level player is in front of it. */
 
+
+/* Owner v153: private, native-feeling feedback form inside the About/Contact flow. */
+.pmm-contact-menu{display:flex;flex-direction:column;gap:clamp(10px,3.5cqw,18px);padding:clamp(10px,2.6cqw,15px) 5px 18px;direction:rtl}
+.pmm-feedback-shell{direction:rtl;text-align:right;color:#173951;background:linear-gradient(155deg,#fff8dfef,#f5e4b9ef);border:2px solid #b07a2d;border-radius:16px;padding:clamp(13px,3.4cqw,21px);box-shadow:inset 0 1px 0 #fff,0 4px 12px #56360f35;font-family:var(--pmm-text-font);}
+.pmm-feedback-intro{font-size:clamp(12px,3.1cqw,16px);line-height:1.9;color:#25465f;margin:0 0 12px;text-align:justify}
+.pmm-feedback-field{display:block;margin:12px 0 0;font-size:clamp(12px,3.15cqw,16px);font-weight:800;color:#123c5d}
+.pmm-feedback-field input,.pmm-feedback-field select,.pmm-feedback-field textarea{display:block;width:100%;margin-top:6px;border:1.5px solid #c4a66b;border-radius:10px;background:#fffdf7;color:#173951;padding:10px 11px;font:500 clamp(13px,3.3cqw,16px)/1.8 var(--pmm-text-font);direction:rtl;box-shadow:inset 0 1px 3px #5d411414;outline:none}
+.pmm-feedback-field input:focus,.pmm-feedback-field select:focus,.pmm-feedback-field textarea:focus{border-color:#17618d;box-shadow:0 0 0 3px #d5e8f1}
+.pmm-feedback-field textarea{min-height:145px;resize:vertical;line-height:2}
+.pmm-feedback-help{display:block;margin-top:4px;color:#62717a;font-size:11px;font-weight:500}
+.pmm-feedback-consent{display:flex;align-items:flex-start;gap:9px;margin:15px 0 4px;color:#28465d;font-size:12px;line-height:1.9}
+.pmm-feedback-consent input{width:18px;height:18px;flex:0 0 18px;margin-top:3px;accent-color:#17618d}
+.pmm-feedback-submit{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin-top:15px;border:2px solid #9a651c;border-radius:13px;background:linear-gradient(175deg,#fff0b9,#edc36a 58%,#d49a3c);color:#08385d;font:800 clamp(14px,3.7cqw,18px) var(--pmm-text-font);box-shadow:inset 0 2px 0 #fff7d5,0 4px 5px #55340f55;cursor:pointer;touch-action:manipulation;transition:transform .1s,box-shadow .1s}
+.pmm-feedback-submit:active{transform:translateY(2px) scale(.99);box-shadow:inset 0 4px 9px #65411666,0 1px 2px #55340f55}
+.pmm-feedback-submit:disabled{opacity:.6;filter:grayscale(.25)}
+.pmm-feedback-status{display:none;margin-top:12px;padding:11px 12px;border-radius:10px;font-size:13px;line-height:1.9}
+.pmm-feedback-status.is-visible{display:block}.pmm-feedback-status.is-success{background:#e4f2e7;color:#15542b;border:1px solid #a7cfad}.pmm-feedback-status.is-error{background:#fff0ed;color:#8c281e;border:1px solid #e5b2a9}
+.pmm-feedback-honeypot{position:absolute!important;left:-10000px!important;top:auto!important;width:1px!important;height:1px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important}
+
 </style>
 <link rel="stylesheet" href="pmm_online_updates.css">
 </head>
@@ -3177,6 +3196,7 @@ const GUEST_ALBUM = Array.isArray(window.PMM_PHOTO_QUOTES) ? window.PMM_PHOTO_QU
 const ABOUT_HTML = "<h1>درباره من</h1>\n<p><strong>محمد کاظمی‌نیا</strong>، طلبه درس خارج و مدرس حوزه علمیه قم، دانش‌آموخته بنیاد بین‌المللی نهج‌البلاغه و پژوهشگر حوزه معارف علوی هستم.</p>\n<p>بخش مهمی از فعالیت علمی و تبلیغی من به مطالعه، شرح و ترویج معارف نهج‌البلاغه اختصاص دارد؛ با این باور که کلمات امیرالمؤمنین علی(ع) تنها برای خواندن و دانستن نیستند، بلکه می‌توانند راهنمای اندیشه، انتخاب و رفتار ما در زندگی باشند.</p>\n<h2>از شرح نهج‌البلاغه تا کاربردی کردن معارف</h2>\n<p>فعالیت آموزشی خود را در فضای مجازی از سال ۱۳۹۸ با برگزاری جلسات شرح نهج‌البلاغه آغاز کردم. این مسیر در قالب دو دوره کامل شرح نهج‌البلاغه ادامه یافت و در هر دو دوره، تمام کتاب، از خطبه‌ها و نامه‌ها تا حکمت‌ها، به‌صورت ترتیبی شرح داده شد.</p>\n<p>دوره دوم شرح نهج‌البلاغه، از ابتدای سال ۱۴۰۱ آغاز شد و در ۱۳ رجب ۱۴۰۴ به پایان رسید. این دوره در قالب حدود <strong>۱۱۰۰ جلسه آموزشی</strong> برگزار شد و تمام نهج‌البلاغه، از ابتدا تا انتها، به‌صورت پیوسته و تفصیلی مورد شرح و بررسی قرار گرفت.</p>\n<p>اما پس از پیمودن این مسیر، دغدغه جدی‌تری شکل گرفت: چگونه می‌توان معارف نهج‌البلاغه را از فضای مطالعه و شرح، به متن زندگی مردم آورد؟</p>\n<p>یکی از انگیزه‌های مهم این حرکت، تأکیدهای رهبر معظم انقلاب بر ضرورت کاربردی کردن معارف دینی بود؛ از جمله این بیان که:</p>\n<p>«عناوین و مفاهیم معرفتی اسلام، جنبه‌ی عملیّاتی و ترجمه‌ی عملیّاتی پیدا کند و عمل به آنها ممکن و رایج بشود.»</p>\n<p>از نگاه ایشان، معارف اهل‌بیت(ع) همچون گنجینه‌ای ارزشمند نباید در محدوده کتاب‌ها و مباحث علمی باقی بماند؛ بلکه باید با زبان روز و شیوه‌های درست، به زندگی انسان‌ها راه پیدا کند. ایشان همچنین درباره نهج‌البلاغه تأکید کرده‌اند که دردها، خطرها و مسائل زندگی انسان را می‌توان در آینه این کتاب شناخت و درمان بسیاری از آن‌ها را نیز در همین گنجینه جست‌وجو کرد.</p>\n<p>با توجه به دشواری این مسیر ــ که به‌مراتب پیچیده‌تر از شرح ترتیبی یک کتاب است ــ تلاش کردم در ادامه فعالیت‌ها، از بیان و توضیح معارف به سمت کشف کاربردهای آن‌ها حرکت کنم؛ یعنی ببینیم کلمات امیرالمؤمنین(ع) در زندگی امروز ما چه می‌گویند و چگونه می‌توانند رفتار و انتخاب‌های ما را تغییر دهند.</p>\n<p>در همین راستا، دوره‌های زیر برگزار شده است:</p>\n<ul>\n<li><strong>۵۰ جلسه توحید کاربردی:</strong> با هدف تبدیل مباحث اعتقادی به بینش و رفتار عملی و نشان دادن نقش توحید در تصمیم‌ها و انتخاب‌های روزمره.</li>\n<li><strong>۴۰ جلسه دیدن خدا در زندگی:</strong> با محوریت تقویت نگاه توحیدی به اتفاقات، نعمت‌ها، شادی‌ها و فراز و نشیب‌های زندگی.</li>\n<li><strong>۵۰ جلسه شرح بخشی از کتاب کافی:</strong> در مسیر تبیین و ترویج معارف روایی اهل‌بیت(ع).</li>\n</ul>\n<h2>آثار علمی و ادبی</h2>\n<p>در کنار فعالیت‌های آموزشی و پژوهشی، در حوزه شعر آیینی و نوحه نیز فعالیت دارم. مجموعه شعر و نوحه <strong>«نفس‌های گرم»</strong> از آثار منتشرشده من در این حوزه است. برخی از سروده‌ها و نوحه‌هایم در مراسم و محافل مذهبی اجرا شده‌اند؛ از جمله نوحه‌هایی که توسط مداحان در محضر رهبر انقلاب اجرا شده است.</p>\n<p>رمان تاریخی <strong>«به اتفاق فرمانده»</strong> نیز در سال ۱۴۰۰ توسط انتشارات شهید کاظمی منتشر شده است. این اثر روایتی داستانی از یک موضوع تاریخی است که با قالبی متفاوت و بدیع ارائه شده است.</p>\n<p>همچنین کتاب <strong>«درمان با نهج‌البلاغه»</strong> را با رویکردی کاربردی و در قالبی مصور و در ابعاد یک گوشی تلفن همراه تألیف کرده‌ام. این کتاب به سراغ <strong>۶۰ درد و مسئله واقعی جامعه</strong> می‌رود و می‌کوشد با بهره‌گیری از کلمات امیرالمؤمنین(ع)، راهی برای شناخت و درمان آن‌ها پیش روی مخاطب بگذارد.</p>\n<h2>نرم‌افزار پای منبر مولا</h2>\n<p><strong>«پای منبر مولا»</strong> بستری برای دسترسی آسان و منظم به مجموعه جلسات و محتواهای آموزشی و معارفی است که در سال‌های گذشته تهیه و ارائه شده‌اند.</p>\n<p>هدف از راه‌اندازی این نرم‌افزار، فراهم کردن امکان بهره‌مندی آسان‌تر علاقه‌مندان از این محتواها و در نهایت، ترویج کلمات و معارف امیرالمؤمنین علی(ع) است؛ تا نهج‌البلاغه و سخنان آن حضرت، بیش از پیش در دسترس قرار بگیرد و از فضای مطالعه و شنیدن، به متن زندگی فردی و اجتماعی ما راه پیدا کند.</p>\n<p><strong>دغدغه اصلی این مسیر، تنها دانستن معارف نیست؛ بلکه فهمیدن، به‌کاربستن و زندگی کردن با آن‌هاست.</strong></p>\n<p>امیدوارم این تلاش اندک، قدمی در مسیر شناخت بهتر کلام امیرالمؤمنین(ع)، فهم عمیق‌تر معارف اهل‌بیت(ع) و عمل به آن‌ها باشد.</p>\n<p>والحمدلله رب العالمین</p>\n";
 const VIDEO_CLIPS = Array.isArray(window.PMM_VIDEO_CLIPS) ? window.PMM_VIDEO_CLIPS.filter(c=>c.number>=1&&c.number<=201) : []; // Exact owner clip list. Never preload MP4.
 const CONTACT_URL = "https://eitaa.com/joinchat/2066481246Cb13f0be69d";
+const FEEDBACK_API_URL = 'https://pmm-content-updates.kazeminia-mohamad110.workers.dev/api/feedback';
 const sectionNames={towhid:'توحید کاربردی',life:'دیدن خدا در زندگی',kafi:'شرح اصول کافی',nahj:'شرح صوتی نهج‌البلاغه',clips:'کلیپ‌های تصویری'};
 const stage=document.getElementById('stage'), backdrop=document.getElementById('backdrop'), home=document.getElementById('home-pane'), list=document.getElementById('list-pane'), titleImg=document.getElementById('dynamic-title'), content=document.getElementById('content-view'), contents=document.getElementById('contents');
 let screen='home',section='',item=null,beforePlayerScroll=0;
@@ -3521,12 +3541,12 @@ function render(){
  titleImg.classList.toggle('gone',isHome || isGuest || (screen==='list'&&section==='clips'));
  document.getElementById('clips-page-title').classList.toggle('gone',isHome || screen!=='list' || section!=='clips');
  if(!isHome&&!isGuest){
-   const titleKey=(screen==='player'?'player':screen==='about'||screen==='photo'?'about':screen==='biography'?'biography':section);
+   const titleKey=(screen==='player'?'player':screen==='about'||screen==='photo'||screen==='contact'||screen==='feedback'?'about':screen==='biography'?'biography':section);
    if(IMG['title_'+titleKey])titleImg.src=IMG['title_'+titleKey];
-   titleImg.alt=(screen==='about'||screen==='photo')?'درباره ما':screen==='biography'?'درباره من':screen==='player'?'پخش جلسه':sectionNames[section];
+   titleImg.alt=(screen==='about'||screen==='photo')?'درباره ما':screen==='contact'?'ارتباط با ما':screen==='feedback'?'پیشنهادات و انتقادات':screen==='biography'?'درباره من':screen==='player'?'پخش جلسه':sectionNames[section];
  }
  if(screen==='list'&&section==='clips')renderClips();else if(screen==='list')renderList();else if(screen==='player')renderPlayer();
- else if(screen==='about')renderAbout();else if(screen==='biography')renderBiography();else if(screen==='photo')renderPhoto();
+ else if(screen==='about')renderAbout();else if(screen==='contact')renderContact();else if(screen==='feedback')renderFeedback();else if(screen==='biography')renderBiography();else if(screen==='photo')renderPhoto();
  pmmSyncNahjFinder();
 }
 function renderClips(){
@@ -3618,7 +3638,7 @@ function renderAbout(){
       <div class="about-version" aria-label="نسخه برنامه">نسخه <span>${safe(fa(installedVersion||'—'))}</span></div>
     </div>`;
   document.getElementById('about-biography').addEventListener('click',()=>setState('biography'));
-  document.getElementById('about-contact').addEventListener('click',()=>openEitaa(CONTACT_URL));
+  document.getElementById('about-contact').addEventListener('click',()=>setState('contact'));
   contents.querySelectorAll('[data-photo]').forEach(b=>b.addEventListener('click',()=>setState('photo',null,Number(b.dataset.photo))));
 }
 function renderReminderSettings(){
@@ -3670,6 +3690,71 @@ document.getElementById('wisdom-reminder-gear').addEventListener('click',()=>{
   if(document.getElementById('wisdom-reminder-panel').hidden)renderReminderSettings();
   else closeWisdomReminderSettings();
 });
+function renderContact(){
+  contents.innerHTML=`<div class="pmm-contact-menu">
+    <button class="about-entry" type="button" id="contact-eitaa"><span class="about-entry-icon">✉</span><span>ارتباط مستقیم با ما</span></button>
+    <button class="about-entry" type="button" id="contact-feedback"><span class="about-entry-icon">✧</span><span>پیشنهادات و انتقادات</span></button>
+  </div>`;
+  document.getElementById('contact-eitaa').addEventListener('click',()=>openEitaa(CONTACT_URL));
+  document.getElementById('contact-feedback').addEventListener('click',()=>setState('feedback'));
+}
+function renderFeedback(){
+  const startedAt=Date.now();
+  contents.innerHTML=`<section class="pmm-feedback-shell" aria-label="ارسال پیشنهاد و انتقاد">
+    <p class="pmm-feedback-intro">نظرها، پیشنهادها و گزارش اشکال‌های شما به بهبود «پای منبر مولا» کمک می‌کند. پیام شما مستقیماً در صندوق پیام‌های مدیریت ثبت می‌شود. درج نام و راه تماس اختیاری است.</p>
+    <form id="pmm-feedback-form" novalidate>
+      <label class="pmm-feedback-field" for="pmm-feedback-type">نوع پیام
+        <select id="pmm-feedback-type" required>
+          <option value="suggestion">پیشنهاد</option><option value="criticism">انتقاد</option><option value="issue">گزارش اشکال یا مشکل</option><option value="other">سایر موارد</option>
+        </select>
+      </label>
+      <label class="pmm-feedback-field" for="pmm-feedback-subject">موضوع پیام <span class="pmm-feedback-help">اختیاری</span>
+        <input id="pmm-feedback-subject" type="text" maxlength="120" autocomplete="off" placeholder="مثلاً مشکل پخش صوت جلسه ۲۲">
+      </label>
+      <label class="pmm-feedback-field" for="pmm-feedback-name">نام شما <span class="pmm-feedback-help">اختیاری</span>
+        <input id="pmm-feedback-name" type="text" maxlength="80" autocomplete="name" placeholder="نام یا نام مستعار">
+      </label>
+      <label class="pmm-feedback-field" for="pmm-feedback-contact">راه تماس <span class="pmm-feedback-help">اختیاری؛ ایمیل یا شماره تلفن، برای زمانی که نیاز به پاسخ باشد</span>
+        <input id="pmm-feedback-contact" type="text" maxlength="120" autocomplete="email" inputmode="email" placeholder="ایمیل یا شماره همراه">
+      </label>
+      <label class="pmm-feedback-field" for="pmm-feedback-message">متن پیام
+        <textarea id="pmm-feedback-message" maxlength="4000" required placeholder="پیشنهاد، انتقاد یا مشکل خود را با جزئیات بنویسید…"></textarea>
+        <span class="pmm-feedback-help">حداکثر ۴۰۰۰ نویسه؛ لطفاً اطلاعات محرمانه یا رمزهای عبور را ارسال نکنید.</span>
+      </label>
+      <label class="pmm-feedback-consent"><input id="pmm-feedback-consent" type="checkbox" required><span>با ذخیره پیام و اطلاعاتی که خودم وارد کرده‌ام، صرفاً برای بررسی و پیگیری همین پیام موافقم.</span></label>
+      <label class="pmm-feedback-honeypot" aria-hidden="true" tabindex="-1">وب‌سایت<input id="pmm-feedback-website" type="text" tabindex="-1" autocomplete="off"></label>
+      <button class="pmm-feedback-submit" id="pmm-feedback-submit" type="submit"><span aria-hidden="true">➤</span><span>ارسال پیام</span></button>
+      <div class="pmm-feedback-status" id="pmm-feedback-status" role="status" aria-live="polite"></div>
+    </form>
+  </section>`;
+  const form=document.getElementById('pmm-feedback-form');
+  const status=document.getElementById('pmm-feedback-status');
+  const submit=document.getElementById('pmm-feedback-submit');
+  const show=(message,kind)=>{status.textContent=message;status.className='pmm-feedback-status is-visible '+(kind==='success'?'is-success':'is-error');};
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const type=document.getElementById('pmm-feedback-type').value;
+    const subject=document.getElementById('pmm-feedback-subject').value.trim();
+    const name=document.getElementById('pmm-feedback-name').value.trim();
+    const contact=document.getElementById('pmm-feedback-contact').value.trim();
+    const message=document.getElementById('pmm-feedback-message').value.trim();
+    const consent=document.getElementById('pmm-feedback-consent').checked;
+    const website=document.getElementById('pmm-feedback-website').value;
+    if(message.length<10){show('لطفاً پیام خود را کمی کامل‌تر بنویسید (حداقل ۱۰ نویسه).','error');return;}
+    if(!consent){show('برای ثبت پیام، تأیید متن حریم خصوصی لازم است.','error');return;}
+    submit.disabled=true;submit.querySelector('span:last-child').textContent='در حال ارسال…';
+    try{
+      let appVersion='';try{if(window.PMMNative&&typeof window.PMMNative.getAppVersion==='function')appVersion=String(window.PMMNative.getAppVersion()||'');}catch(_){}
+      const payload={type,subject,name,contact,message,consent,website,formStartedAt:startedAt,appVersion};
+      const result=await fetch(FEEDBACK_API_URL,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',headers:{'Content-Type':'text/plain;charset=UTF-8','Accept':'application/json'},body:JSON.stringify(payload)});
+      let data={};try{data=await result.json()}catch(_){}
+      if(!result.ok||!data.ok)throw new Error(data.error||'ارسال پیام انجام نشد. اتصال اینترنت را بررسی و دوباره تلاش کنید.');
+      form.reset();show('پیام شما با موفقیت ثبت شد. از همراهی و دقت شما سپاسگزاریم.','success');
+      submit.querySelector('span:last-child').textContent='ارسال پیام';
+    }catch(error){show(error.message||'ارتباط با سرور برقرار نشد. اینترنت را بررسی و دوباره تلاش کنید.','error');}
+    finally{submit.disabled=false;submit.querySelector('span:last-child').textContent='ارسال پیام';}
+  });
+}
 function renderBiography(){
   contents.innerHTML='<article class="about-story">'+ABOUT_HTML+'</article>';
 }
@@ -3862,7 +3947,7 @@ function renderPlayer(){
  }
  document.getElementById('player-back').addEventListener('click',()=>goBack());
 }
-function goBack(){if(window.PMM_CLIP_UI?.isFullscreen?.()){window.PMM_CLIP_UI.closeFullscreen();return;}if(screen==='guest' && !document.getElementById('guest-fullview').hidden){closeGuestFull();return;}if(screen==='guest'){if(guestTicker){clearInterval(guestTicker);guestTicker=null}setState('home');}else if(screen==='biography'||screen==='photo')setState('about');else if(screen==='about')setState('home');else if(screen==='player'){
+function goBack(){if(window.PMM_CLIP_UI?.isFullscreen?.()){window.PMM_CLIP_UI.closeFullscreen();return;}if(screen==='guest' && !document.getElementById('guest-fullview').hidden){closeGuestFull();return;}if(screen==='guest'){if(guestTicker){clearInterval(guestTicker);guestTicker=null}setState('home');}else if(screen==='feedback')setState('contact');else if(screen==='contact')setState('about');else if(screen==='biography'||screen==='photo')setState('about');else if(screen==='about')setState('home');else if(screen==='player'){
   if(section==='nahj'&&item?.nahjReturn){
     const previousScroll=beforePlayerScroll;
     setState('list','nahj',item.nahjReturn);content.scrollTop=previousScroll;
@@ -4060,6 +4145,8 @@ function oldTitle(){
  if(screen==='list')return sectionNames[section]||'آرشیو جلسات';
  if(screen==='player')return 'پخش جلسه '+fa(item?.number||'');
  if(screen==='about')return 'درباره ما';
+ if(screen==='contact')return 'ارتباط با ما';
+ if(screen==='feedback')return 'پیشنهادات و انتقادات';
  if(screen==='biography')return 'درباره من';
  if(screen==='photo')return 'گالری تصاویر';
  return 'پای منبر مولا';
@@ -4785,7 +4872,7 @@ openEitaa=function(url){
 };
 function displayReturn(){
  if(screen==='home')return;
- if(['list','player','about','biography','photo'].includes(screen)){
+ if(['list','player','about','contact','feedback','biography','photo'].includes(screen)){
   scene.hidden=true;stage.hidden=false;
   document.getElementById('legacy-back-top').hidden=false;
   stage.dataset.v8Route=screen==='list'&&section==='clips'?'clips':screen;
@@ -4824,8 +4911,10 @@ function recoverReload(){
  if(screen==='home'){
   if(saved.screen==='list'&&['nahj','towhid','life','kafi','clips'].includes(saved.section)){
    window.PMM_V7.openLegacy(saved.section);
-  }else if(saved.screen==='about'||saved.screen==='biography'||saved.screen==='photo'){
+  }else if(saved.screen==='about'||saved.screen==='contact'||saved.screen==='feedback'||saved.screen==='biography'||saved.screen==='photo'){
    window.PMM_V7.openLegacy('about');
+   if(saved.screen==='contact'||saved.screen==='feedback')setState('contact');
+   if(saved.screen==='feedback')setState('feedback');
    if(saved.screen==='biography')setState('biography');
   }else if(saved.screen==='player'&&saved.item&&saved.section){
    window.PMM_V7.openLegacy(saved.section);setState('player',saved.section,saved.item);

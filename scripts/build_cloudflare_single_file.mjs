@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import vm from 'node:vm';
+const adminSource=fs.readFileSync(new URL('../online-content/admin-page.js',import.meta.url),'utf8');
+const sandbox={};
+vm.runInNewContext(adminSource.replace(/^export\s+const\s+ADMIN_HTML\s*=/,'const ADMIN_HTML =')+'\nthis.ADMIN_HTML=ADMIN_HTML;',sandbox);
+if(typeof sandbox.ADMIN_HTML!=='string'||!sandbox.ADMIN_HTML.startsWith('<!doctype html>'))throw new Error('Could not extract the exact admin page source.');
+const worker=fs.readFileSync(new URL('../online-content/worker.js',import.meta.url),'utf8').replace(/^import\s+\{\s*ADMIN_HTML\s*\}\s+from\s+['"]\.\/admin-page\.js['"];\s*/,'');
+const output='/* Paye Menbare Mola v153 — public feedback intake and owner API. Generated from worker.js + admin-page.js. */\nconst ADMIN_HTML = '+JSON.stringify(sandbox.ADMIN_HTML)+';\n'+worker;
+fs.writeFileSync(new URL('../online-content/cloudflare-dashboard-single-file.js',import.meta.url),output);
+console.log('Built single-file Worker from module sources; ADMIN_HTML bytes='+Buffer.byteLength(sandbox.ADMIN_HTML));

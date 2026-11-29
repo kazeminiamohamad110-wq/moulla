@@ -1,10 +1,16 @@
-# پای منبر مولا (Moulla) — v152 R5
+# پای منبر مولا (Moulla) — v153 R5 + Feedback
 
-پس از ادغام PR #7، تنها مرجع فعال توسعه شاخه main است. تا پیش از ادغام، main نسخه v150 باقی می‌ماند.
+این شاخه نامزد نسخه ۱۵۳ است؛ `main` تا پایان بررسی‌ها و تأیید انتشار، نباید به‌عنوان نسخه نهایی ۱۵۳ معرفی شود.
 
-- قفل فعال پیشنهادی: [قفل v152](design/owner-v152-candidate-lock.json)، ۱۲۲۰ فایل سورس و تنظیمات، ۱۱۹۵ دارایی، ۲۰۱ پوستر اصلی، ۱۰۱۶ بخش متن.
-- آزمون: `bash scripts/run_v152_local_checks.sh`
-- ساخت کم‌حجم: `python3 optimization/prepare_lossless_assets.py` سپس `gradle :app:assembleDebug -PpmmLosslessAssets=true`؛ تصاویر اصلی محفوظ‌اند.
-- APK مستقل آزمایشی، نه انتشار بازار: [ساخت تأییدشده R5](https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/45783977752).
-- نسخه تاریخی ۱۵۰: [مرجع ثابت](https://github.com/kazeminiamohamad110-wq/moulla/tree/1281fabbb59adce4391828a6f50e9738423c396d)؛ قفل‌ها، شاخه‌ها، تگ‌ها، منابع و آرشیوهای قبلی حذف نمی‌شوند.
-- [سیاست مالک](docs/OWNER_SINGLE_ACTIVE_VERSION_POLICY_FA.md) همچنان معتبر است؛ آزمون دستگاه و تأیید همان APK قبل از ادغام، بدون تغییر امضای رسمی و بدون مجوز حذف.
+- قفل نامزد: [v153](design/owner-v153-candidate-lock.json)؛ ۱۲۲۰ فایل سورس/تنظیمات، ۱۱۹۵ دارایی، ۲۰۱ پوستر و ۱۰۱۶ بخش متن.
+- قابلیت تازه: «پیشنهادات و انتقادات» در مسیر «درباره ما ← ارتباط با ما».
+- پیام‌ها به‌صورت رکوردهای مستقل با پیشوند `feedback:item:` در همان KV موجود `PMM_CONTENT` ذخیره می‌شوند؛ `manifest-v1`، متن‌ها و رسانه‌ها دست‌نخورده می‌مانند.
+- API صندوق مدیریت: `GET /api/admin/feedback`; تغییر وضعیت: `POST /api/admin/feedback/status`. هر دو نیازمند نشست مدیر هستند.
+- آزمون کامل: `bash scripts/run_v153_local_checks.sh`.
+- ساخت APK آزمایشی مستقل: `python3 optimization/prepare_lossless_assets.py` سپس `gradle :app:assembleDebug -PpmmLosslessAssets=true`.
+- ساخت APK رسمی بازار: فقط با کلید رسمی قبلی و workflow دستی `build-signed-release.yml`. گواهی SHA-256 باید با گواهی نسخه فعلی بازار تطبیق کند.
+- استقرار Worker: workflow `owner-cloudflare-live-deploy.yml`؛ همان Worker، KV و secrets قبلی باید حفظ شوند. اگر مجوزها/Secrets حاضر نباشند، deploy متوقف می‌شود.
+- [گزارش تحویل فارسی v153](docs/OWNER_V153_FEEDBACK_HANDOFF_FA.md).
+- نسخه‌های تاریخی v150 و v152، قفل‌ها، شاخه‌ها و تگ‌ها حذف یا بازنویسی نمی‌شوند.
+
+**وضعیت انتشار:** سورس و آزمون محلی نامزد ۱۵۳ در حال آماده‌سازی است؛ تا پیش از ثبت GitHub، CI سبز، استقرار Worker، ساخت Release امضاشده با گواهی درست و نصب آزمایشی روی گوشی، این نسخه انتشار رسمی بازار نیست.
