@@ -16,7 +16,9 @@
 - [سورس پروژه](https://github.com/kazeminiamohamad110-wq/moulla/tree/d5f450061438db6e7fbb4c78df0f6171172da5b5/manager-app)
 - شناسه `ir.nahj.towhidkarbordi.manager`، نسخه 1.0.0، شماره 1.
 - [اجرای ساخت و آزمون مستقل](https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46289358614)
-- آزمون سیاست کلاینت و قرارداد Worker و ساخت APK خام موفق شدند. امضا در اجرای اول به دلیل خالی بودن Secret اختصاصی رمز V2 متوقف شد. Workflow با همان مسیر جایگزین رمز نسخه ۱۵۳ اصلاح شد؛ نتیجه اجرای جدید باید بررسی شود.
+- آزمون سیاست کلاینت، قرارداد Worker، ساخت APK، امضا، تطبیق گواهی، شناسه، نسخه و zipalign در اجرای 46289648177 (job build-manager) موفق شدند. آزمون مستقل شبکه زنده ناموفق است (preflight 404).
+- [دانلود بسته APK مدیریت و سورس دقیق](https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46289648177/artifacts/15320689150) — نام APK: `PayeMenbareMola-Manager-v1.0.0.apk`؛ Commit ساخت: `a2e53711364e7bff94978a7dfff5d923f7418307`؛ اعتبار بسته تا ۲۷ فوریه ۲۰۲۷.
+- [گزارش ساخت جدید](https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46289648177)؛ نصب واقعی و ورود مدیر هنوز تأیید نشده‌اند.
 - ورود با رمز موجود پنل محتوا، مشاهده پیام‌ها، فیلتر و بایگانی؛ بدون حذف پیام یا تغییر مطالب آموزشی.
 - ورود واقعی مالک و ارسال/دریافت پیام در Production هنوز آزمون نشده است. اعلان Push در این نسخه وجود ندارد.
 
