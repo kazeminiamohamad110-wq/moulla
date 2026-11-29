@@ -1,62 +1,148 @@
-
-name: Build SIGNED Release APK
-
+name: Build owner-signed v153 market APK
 on:
   workflow_dispatch:
-
+  push:
+    branches:
+      - release/owner-v153-feedback-market
+    paths:
+      - '.github/workflows/build-signed-release.yml'
 permissions:
   contents: read
-
 jobs:
   signed-release:
-    runs-on: ubuntu-latest
-
+    if: github.ref == 'refs/heads/release/owner-v153-feedback-market'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Checkout application
+      - name: Checkout exact candidate source
         uses: actions/checkout@v4
-
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify candidate and feedback APIs
+        run: |
+          python3 scripts/verify_owner_v153_candidate.py
+          node scripts/test_v153_feedback.mjs
+          node scripts/test_v153_feedback_ui.cjs
+          node scripts/build_cloudflare_single_file.mjs
+          node --check online-content/cloudflare-dashboard-single-file.js
       - name: Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Android SDK
         uses: android-actions/setup-android@v4
-
       - name: Install SDK tools
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-
-      - name: Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-
-      - name: Restore signing key
-        env:
-          KEY_DATA: ${{ secrets.PMM_KEYSTORE_BASE64 }}
+      - name: Stage pixel-exact lossless assets
         run: |
+          python3 -m pip install pillow
+          python3 optimization/prepare_lossless_assets.py
+      - name: Restore owner signing key into ephemeral runner storage
+        env:
+          KEY_DATA: ${{ secrets.PMM_KEYSTORE_BASE64_V2 || secrets.PMM_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
           umask 077
-          test -n "$KEY_DATA"
-          printf '%s' "$KEY_DATA" | base64 --decode > "$RUNNER_TEMP/release.p12"
-
-      - name: Build signed APK
+          test -n "$KEY_DATA" || { echo 'Missing PMM_KEYSTORE_BASE64 secret'; exit 1; }
+          printf '%s' "$KEY_DATA" | base64 --decode > "$RUNNER_TEMP/release-keystore"
+          test -s "$RUNNER_TEMP/release-keystore"
+          echo "Decoded keystore size: $(wc -c < "$RUNNER_TEMP/release-keystore") bytes"
+          sha256sum "$RUNNER_TEMP/release-keystore" | awk '{print "Decoded keystore SHA-256: " $1}'
+      - name: Find matching private-key alias without displaying secrets
         env:
-          PMM_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
-          PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD }}
-        run: gradle --no-daemon assembleRelease
-
-      - name: Verify APK signature
+          PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD_V2 || secrets.PMM_KEYSTORE_PASSWORD }}
+          PMM_KEY_PASSWORD: ${{ secrets.PMM_KEY_PASSWORD }}
+        shell: bash
         run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
-
-      - name: Upload signed APK
-        uses: actions/upload-artifact@v4
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/FindReleaseKey.java" <<'JAVA'
+          import java.io.*;
+          import java.nio.file.*;
+          import java.security.*;
+          import java.util.*;
+          class FindReleaseKey {
+              public static void main(String[] args) throws Exception {
+                  String pass = System.getenv("PMM_KEYSTORE_PASSWORD");
+                  if (pass == null || pass.isEmpty()) throw new IllegalStateException("Missing PMM_KEYSTORE_PASSWORD");
+                  String kp = System.getenv("PMM_KEY_PASSWORD");
+                  if (kp == null || kp.isEmpty()) kp = pass;
+                  KeyStore ks = KeyStore.getInstance("PKCS12");
+                  try (var in = Files.newInputStream(Path.of(args[0]))) {
+                      ks.load(in, pass.toCharArray());
+                  }
+                  String found = null;
+                  for (var aliases = ks.aliases(); aliases.hasMoreElements();) {
+                      String alias = aliases.nextElement();
+                      if (!ks.isKeyEntry(alias) || ks.getCertificate(alias) == null) continue;
+                      String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(ks.getCertificate(alias).getEncoded()));
+                      if (digest.equals(args[1])) {
+                          if (found != null) throw new IllegalStateException("Multiple matching entries");
+                          if (!(ks.getKey(alias, kp.toCharArray()) instanceof PrivateKey)) throw new IllegalStateException("Matching private key unavailable");
+                          found = alias;
+                      }
+                  }
+                  if (found == null || found.contains("\n") || found.contains("\r")) throw new IllegalStateException("Keystore does not contain the published certificate and matching private key");
+                  Files.writeString(Path.of(System.getenv("GITHUB_ENV")), "PMM_KEYSTORE_ALIAS=" + found + "\n", StandardOpenOption.APPEND);
+                  System.out.println("PASS: owner-confirmed certificate and private key found.");
+              }
+          }
+          JAVA
+          java "$RUNNER_TEMP/FindReleaseKey.java" "$RUNNER_TEMP/release-keystore" c7edd33dfc92d90ac12e0a62ac7f09845ce9d7e489430a415f10247e539f157b
+      - name: Build signed market release APK
+        env:
+          PMM_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore
+          PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD_V2 || secrets.PMM_KEYSTORE_PASSWORD }}
+          PMM_KEY_PASSWORD: ${{ secrets.PMM_KEY_PASSWORD }}
+          PMM_KEYSTORE_TYPE: pkcs12
+        run: |
+          test -n "$PMM_KEYSTORE_PASSWORD"
+          gradle --no-daemon :app:assembleRelease -PpmmLosslessAssets=true
+      - name: Verify release identity, version, alignment and cryptographic signature
+        shell: bash
+        env:
+          EXPECTED_CERT_SHA256: 'c7edd33dfc92d90ac12e0a62ac7f09845ce9d7e489430a415f10247e539f157b'
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-certificate.txt"
+          "$bt/zipalign" -c -v 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > "$RUNNER_TEMP/package.txt"
+          grep -F "name='ir.nahj.towhidkarbordi'" "$RUNNER_TEMP/package.txt"
+          grep -F "versionCode='153'" "$RUNNER_TEMP/package.txt"
+          grep -F "versionName='1.0.3'" "$RUNNER_TEMP/package.txt"
+          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-certificate.txt" | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          test -n "$actual"
+          if test -n "$EXPECTED_CERT_SHA256"; then
+            expected="$(printf '%s' "$EXPECTED_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+            test "$actual" = "$expected" || { echo 'Signing certificate differs from the known market certificate'; exit 1; }
+            echo 'PASS: signing certificate matches the owner-confirmed published v150 certificate.'
+          else
+            echo '::error::Set PMM_EXPECTED_CERT_SHA256 to the certificate SHA-256 of the currently published market APK before treating this build as an update.'
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$apk" dist/PayeMenbareMola-v153-MARKET-SIGNED.apk
+          cp "$RUNNER_TEMP/apk-certificate.txt" dist/SIGNING-CERTIFICATE.txt
+          cp "$RUNNER_TEMP/package.txt" dist/PACKAGE-METADATA.txt
+          (cd dist && sha256sum PayeMenbareMola-v153-MARKET-SIGNED.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
         with:
-          name: PayeMenbareMola-Signed-APK
-          path: app/build/outputs/apk/release/app-release.apk
+          name: PayeMenbareMola-v153-MARKET-SIGNED-${{ github.run_id }}
+          path: dist/
           if-no-files-found: error
-
-      - name: Remove temporary key
+      - name: Remove temporary signing key
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.p12"
+        run: rm -f "$RUNNER_TEMP/release-keystore"

@@ -1,7 +1,7 @@
 name: Build owner management app v1.1.0
 on:
   push:
-    branches: [release/owner-v153-feedback-market, main]
+    branches: [release/owner-v153-feedback-market, integration/owner-v153-final-manager-20261129, main]
     paths:
       - 'manager-app/**'
       - 'online-content/**'
@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build-manager:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/release/owner-v153-feedback-market' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/release/owner-v153-feedback-market' || github.ref == 'refs/heads/integration/owner-v153-final-manager-20261129' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -110,7 +110,7 @@ jobs:
         if: always()
         run: rm -f "$RUNNER_TEMP/manager-signing-key" "$RUNNER_TEMP/manager-aligned.apk"
   live-api-readonly:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/release/owner-v153-feedback-market' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/release/owner-v153-feedback-market' || github.ref == 'refs/heads/integration/owner-v153-final-manager-20261129' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

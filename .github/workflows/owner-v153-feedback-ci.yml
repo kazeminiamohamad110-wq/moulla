@@ -2,7 +2,7 @@ name: Moulla v153 feedback intake and market-candidate CI
 on:
   workflow_dispatch:
   push:
-    branches: [release/owner-v153-feedback-market, main]
+    branches: [release/owner-v153-feedback-market, integration/owner-v153-final-manager-20261129, main]
     paths:
       - 'app/**'
       - 'online-content/**'
