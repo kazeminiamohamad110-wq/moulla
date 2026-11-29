@@ -1,0 +1,123 @@
+name: Build owner management app v1.1.0
+on:
+  push:
+    branches: [release/owner-feedback-manager-v1, integration/owner-manager-v1.1-main, main]
+    paths:
+      - 'manager-app/**'
+      - 'online-content/**'
+      - 'scripts/build_cloudflare_single_file.mjs'
+      - 'scripts/test_v153_feedback.mjs'
+      - 'scripts/test_v152_worker.mjs'
+      - 'scripts/test_owner_admin_transcripts.mjs'
+      - '.github/workflows/owner-feedback-manager.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: owner-feedback-manager
+  cancel-in-progress: false
+jobs:
+  build-manager:
+    if: github.ref == 'refs/heads/release/owner-feedback-manager-v1' || github.ref == 'refs/heads/integration/owner-manager-v1.1-main' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test owner session, embedded web panel and feedback inbox contract
+        run: |
+          set -euo pipefail
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/manager-tests" manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/ManagerPolicy.java manager-app/tests/ManagerPolicyTest.java
+          java -cp "$RUNNER_TEMP/manager-tests" ir.nahj.towhidkarbordi.manager.ManagerPolicyTest
+          node scripts/build_cloudflare_single_file.mjs
+          git diff --exit-code -- online-content/cloudflare-dashboard-single-file.js
+          node --check online-content/worker.js
+          node --check online-content/cloudflare-dashboard-single-file.js
+          node scripts/test_v153_feedback.mjs
+          node scripts/test_v152_worker.mjs
+          node scripts/test_owner_admin_transcripts.mjs
+          grep -Fq 'new WebView(this)' manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/MainActivity.java
+          grep -Fq 'onShowFileChooser' manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/MainActivity.java
+          grep -Fq 'مدیریت محتوای برنامه' manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/MainActivity.java
+          grep -Fq 'صندوق پیشنهادات و انتقادات' manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/MainActivity.java
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build independent unsigned manager APK without access to signing secrets
+        working-directory: manager-app
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Sign only manager APK using existing owner certificate
+        shell: bash
+        env:
+          KEY_DATA: ${{ secrets.PMM_KEYSTORE_BASE64_V2 || secrets.PMM_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD_V2 || secrets.PMM_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.PMM_KEY_PASSWORD }}
+          EXPECTED: c7edd33dfc92d90ac12e0a62ac7f09845ce9d7e489430a415f10247e539f157b
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/manager-signing-key"
+          trap 'rm -f "$key" "$RUNNER_TEMP/manager-aligned.apk"' EXIT
+          test -n "$KEY_DATA" || { echo "::error::Signing key secret missing"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "::error::Signing password secret missing"; exit 1; }
+          printf '%s' "$KEY_DATA" | base64 --decode > "$key"
+          export KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
+          alias="$(java manager-app/signing/FindManagerKey.java "$key" "$EXPECTED")"
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p dist
+          "$bt/zipalign" -f -P 16 4 manager-app/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/manager-aligned.apk"
+          "$bt/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/PayeMenbareMola-Manager-v1.1.0.apk "$RUNNER_TEMP/manager-aligned.apk"
+      - name: Verify APK identity, signature and alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          apk=dist/PayeMenbareMola-Manager-v1.1.0.apk
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee dist/SIGNING-CERTIFICATE.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: c7edd33dfc92d90ac12e0a62ac7f09845ce9d7e489430a415f10247e539f157b' dist/SIGNING-CERTIFICATE.txt
+          "$bt/zipalign" -c -P 16 -v 4 "$apk"
+          "$bt/aapt" dump badging "$apk" > dist/PACKAGE-METADATA.txt
+          grep -F "name='ir.nahj.towhidkarbordi.manager'" dist/PACKAGE-METADATA.txt
+          grep -F "versionCode='2'" dist/PACKAGE-METADATA.txt
+          grep -F "versionName='1.1.0'" dist/PACKAGE-METADATA.txt
+          git archive --format=zip --output=dist/PayeMenbareMola-Manager-v1.1.0-SOURCE.zip HEAD manager-app .github/workflows/owner-feedback-manager.yml online-content/worker.js online-content/admin-page.js online-content/cloudflare-dashboard-single-file.js scripts/build_cloudflare_single_file.mjs scripts/test_v153_feedback.mjs scripts/test_v152_worker.mjs scripts/test_owner_admin_transcripts.mjs docs/OWNER_MANAGER_V1_1_HANDOFF_FA.md
+          (cd dist && sha256sum *.apk *.zip > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PayeMenbareMola-Manager-v1.1.0-${{ github.run_id }}
+          path: dist/
+          if-no-files-found: error
+      - name: Clean any remaining temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/manager-signing-key" "$RUNNER_TEMP/manager-aligned.apk"
+  live-api-readonly:
+    if: github.ref == 'refs/heads/release/owner-feedback-manager-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify public feedback preflight and protection without storing messages or accessing private data
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://pmm-content-updates.kazeminia-mohamad110.workers.dev
+          curl --fail --silent --show-error --max-time 25 "$base/api/manifest" -o "$RUNNER_TEMP/manifest.json"
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["schema"]==1 and isinstance(d["items"],list); print("Manifest accessible; items:",len(d["items"]))' "$RUNNER_TEMP/manifest.json"
+          pre="$(curl -sS --max-time 25 -D "$RUNNER_TEMP/cors.txt" -o /dev/null -w '%{http_code}' -X OPTIONS -H 'Origin: https://pmm-test.invalid' -H 'Access-Control-Request-Method: POST' "$base/api/feedback")"
+          echo "Feedback preflight HTTP $pre"
+          admin="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/admin/feedback")"
+          echo "Unauthenticated feedback inbox HTTP $admin"
+          test "$pre" = 204
+          grep -i '^access-control-allow-origin: \*' "$RUNNER_TEMP/cors.txt"
+          test "$admin" = 401 || test "$admin" = 403
+          echo 'PASS: live public feedback preflight and private inbox protection (no message written).'
