@@ -1,0 +1,30 @@
+name: Check owner feedback deployment readiness without changing production
+on:
+  push:
+    branches: [release/owner-feedback-manager-v1]
+    paths: ['.github/workflows/owner-feedback-readiness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/release/owner-feedback-manager-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PMM_CONTENT_KV_ID: ${{ secrets.PMM_CONTENT_KV_ID }}
+    steps:
+      - name: Report credential presence only and public endpoint status
+        shell: bash
+        run: |
+          set -euo pipefail
+          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PMM_CONTENT_KV_ID; do
+            if test -n "${!n}"; then echo "$n: PRESENT"; else echo "$n: MISSING"; fi
+          done
+          base=https://pmm-content-updates.kazeminia-mohamad110.workers.dev
+          curl -sS --max-time 20 -o /dev/null -w 'Manifest HTTP %{http_code}\n' "$base/api/manifest"
+          curl -sS --max-time 20 -o /dev/null -w 'Feedback preflight HTTP %{http_code}\n' -X OPTIONS -H 'Origin: https://pmm-test.invalid' -H 'Access-Control-Request-Method: POST' "$base/api/feedback"
+          curl -sS --max-time 20 -o /dev/null -w 'Unauthenticated inbox HTTP %{http_code}\n' "$base/api/admin/feedback"
+          echo 'Read-only check. No passwords, messages, Worker code or KV records changed.'
