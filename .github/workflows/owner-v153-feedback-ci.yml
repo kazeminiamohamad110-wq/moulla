@@ -17,7 +17,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: moulla-v153-feedback-\${{ github.ref }}
+  group: moulla-v153-feedback-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   verify-and-test:
