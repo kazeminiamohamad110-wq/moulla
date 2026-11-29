@@ -37,7 +37,9 @@ jobs:
           PY
       - name: Stage verified lossless assets for v153
         if: steps.version.outputs.lossless == 'true'
-        run: python3 optimization/prepare_lossless_assets.py
+        run: |
+          python3 -m pip install pillow
+          python3 optimization/prepare_lossless_assets.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
