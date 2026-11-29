@@ -1,8 +1,8 @@
-name: Owner approved R5 Cloudflare panel deployment
+name: Owner approved v153 feedback Worker deployment
 on:
   push:
     branches: [transfer/owner-v152-r5-lossless]
-    paths: [.github/workflows/owner-cloudflare-live-deploy.yml]
+    paths: [.github/workflows/owner-cloudflare-live-deploy.yml, online-content/worker.js, online-content/cloudflare-dashboard-single-file.js, scripts/test_v153_feedback.mjs]
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,11 +25,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Confirm exact R5 locked source and tested admin transcript support
+      - name: Confirm exact v153 source, feedback intake, authenticated inbox API and existing transcript support
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/verify_owner_v152_candidate.py
+          python3 scripts/verify_owner_v153_candidate.py
+          node scripts/test_v153_feedback.mjs
+          node scripts/test_v153_feedback_ui.cjs
           node scripts/test_v152_online_transcripts.mjs
           node scripts/test_v152_worker.mjs
           node scripts/test_pmm_content_server.mjs --single-file
@@ -128,6 +130,11 @@ jobs:
           grep -Fq '/api/admin/transcript' /tmp/pmm-admin.html
           status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 "$base/api/admin/state")"
           test "$status" = 401 || test "$status" = 403
+          feedback_admin_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 "$base/api/admin/feedback")"
+          test "$feedback_admin_status" = 401 || test "$feedback_admin_status" = 403
+          feedback_status="$(curl -sS -D "$RUNNER_TEMP/feedback-headers.txt" -o "$RUNNER_TEMP/feedback-error.json" -w '%{http_code}' --max-time 12 -X POST -H 'Origin: https://public-test.invalid' -H 'Content-Type: text/plain;charset=UTF-8' --data '{"type":"invalid"}' "$base/api/feedback")"
+          test "$feedback_status" = 400
+          grep -i '^access-control-allow-origin: \*' "$RUNNER_TEMP/feedback-headers.txt"
           transcript_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 -X POST -H 'Content-Type: application/json' --data '{}' "$base/api/admin/transcript")"
           test "$transcript_status" = 401 || test "$transcript_status" = 403
           curl --fail --silent --show-error --max-time 25 "$base/api/manifest" -o "$RUNNER_TEMP/pmm-after.json"
@@ -139,4 +146,4 @@ jobs:
           assert before==after,'Public manifest changed during deployment; investigate before any further operation.'
           print('PASS: identical public manifest before and after deployment; all existing sessions retained.')
           PY
-          echo 'PASS: live R5 admin text upload UI, previous cover controls, unauthorized access denied, identical existing manifest.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'PASS: live v153 feedback CORS endpoint, admin inbox remains private, R5 transcript/cover controls, unauthorized access denied, identical existing manifest.' >> "$GITHUB_STEP_SUMMARY"
