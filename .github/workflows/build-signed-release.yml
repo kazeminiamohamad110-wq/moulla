@@ -53,13 +53,52 @@ jobs:
           test -n "$KEY_DATA" || { echo 'Missing PMM_KEYSTORE_BASE64 secret'; exit 1; }
           printf '%s' "$KEY_DATA" | base64 --decode > "$RUNNER_TEMP/release-keystore"
           test -s "$RUNNER_TEMP/release-keystore"
+      - name: Find matching private-key alias without displaying secrets
+        env:
+          PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD }}
+          PMM_KEY_PASSWORD: ${{ secrets.PMM_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/FindReleaseKey.java" <<'JAVA'
+          import java.io.*;
+          import java.nio.file.*;
+          import java.security.*;
+          import java.util.*;
+          class FindReleaseKey {
+              public static void main(String[] args) throws Exception {
+                  String pass = System.getenv("PMM_KEYSTORE_PASSWORD");
+                  if (pass == null || pass.isEmpty()) throw new IllegalStateException("Missing PMM_KEYSTORE_PASSWORD");
+                  String kp = System.getenv("PMM_KEY_PASSWORD");
+                  if (kp == null || kp.isEmpty()) kp = pass;
+                  KeyStore ks = KeyStore.getInstance("PKCS12");
+                  try (var in = Files.newInputStream(Path.of(args[0]))) {
+                      ks.load(in, pass.toCharArray());
+                  }
+                  String found = null;
+                  for (var aliases = ks.aliases(); aliases.hasMoreElements();) {
+                      String alias = aliases.nextElement();
+                      if (!ks.isKeyEntry(alias) || ks.getCertificate(alias) == null) continue;
+                      String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(ks.getCertificate(alias).getEncoded()));
+                      if (digest.equals(args[1])) {
+                          if (found != null) throw new IllegalStateException("Multiple matching entries");
+                          if (!(ks.getKey(alias, kp.toCharArray()) instanceof PrivateKey)) throw new IllegalStateException("Matching private key unavailable");
+                          found = alias;
+                      }
+                  }
+                  if (found == null || found.contains("\n") || found.contains("\r")) throw new IllegalStateException("Keystore does not contain the published certificate and matching private key");
+                  Files.writeString(Path.of(System.getenv("GITHUB_ENV")), "PMM_KEYSTORE_ALIAS=" + found + "\n", StandardOpenOption.APPEND);
+                  System.out.println("PASS: owner-confirmed certificate and private key found.");
+              }
+          }
+          JAVA
+          java "$RUNNER_TEMP/FindReleaseKey.java" "$RUNNER_TEMP/release-keystore" c7edd33dfc92d90ac12e0a62ac7f09845ce9d7e489430a415f10247e539f157b
       - name: Build signed market release APK
         env:
           PMM_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore
           PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD }}
-          PMM_KEYSTORE_ALIAS: ${{ secrets.PMM_KEYSTORE_ALIAS }}
           PMM_KEY_PASSWORD: ${{ secrets.PMM_KEY_PASSWORD }}
-          PMM_KEYSTORE_TYPE: ${{ secrets.PMM_KEYSTORE_TYPE }}
+          PMM_KEYSTORE_TYPE: pkcs12
         run: |
           test -n "$PMM_KEYSTORE_PASSWORD"
           gradle --no-daemon :app:assembleRelease -PpmmLosslessAssets=true
