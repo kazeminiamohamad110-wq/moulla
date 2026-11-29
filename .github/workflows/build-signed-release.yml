@@ -1,11 +1,16 @@
 name: Build owner-signed v153 market APK
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - release/owner-v153-feedback-market
+    paths:
+      - '.github/workflows/build-signed-release.yml'
 permissions:
   contents: read
 jobs:
   signed-release:
-    if: github.ref == 'refs/heads/release/owner-v153-feedback-market' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/release/owner-v153-feedback-market'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
