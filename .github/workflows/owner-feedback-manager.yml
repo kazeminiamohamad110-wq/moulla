@@ -1,4 +1,4 @@
-name: Build independent owner feedback manager
+name: Build owner management app v1.1.0
 on:
   push:
     branches: [release/owner-feedback-manager-v1]
@@ -28,12 +28,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Test manager API policy and backend contract
+      - name: Test owner session, embedded web panel and feedback inbox contract
         run: |
           set -euo pipefail
           javac -encoding UTF-8 -d "$RUNNER_TEMP/manager-tests" manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/ManagerPolicy.java manager-app/tests/ManagerPolicyTest.java
           java -cp "$RUNNER_TEMP/manager-tests" ir.nahj.towhidkarbordi.manager.ManagerPolicyTest
           node scripts/test_v153_feedback.mjs
+          grep -Fq 'new WebView(this)' manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/MainActivity.java
+          grep -Fq 'onShowFileChooser' manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/MainActivity.java
+          grep -Fq 'مدیریت محتوای برنامه' manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/MainActivity.java
+          grep -Fq 'صندوق پیشنهادات و انتقادات' manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/MainActivity.java
       - uses: android-actions/setup-android@v4
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
@@ -68,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           bt="$ANDROID_HOME/build-tools/35.0.0"
-          apk=dist/PayeMenbareMola-Manager-v1.0.0.apk
+          apk=dist/PayeMenbareMola-Manager-v1.1.0.apk
           "$bt/apksigner" verify --verbose --print-certs "$apk" | tee dist/SIGNING-CERTIFICATE.txt
           grep -Fx 'Signer #1 certificate SHA-256 digest: c7edd33dfc92d90ac12e0a62ac7f09845ce9d7e489430a415f10247e539f157b' dist/SIGNING-CERTIFICATE.txt
           "$bt/zipalign" -c -P 16 -v 4 "$apk"
@@ -76,11 +80,11 @@ jobs:
           grep -F "name='ir.nahj.towhidkarbordi.manager'" dist/PACKAGE-METADATA.txt
           grep -F "versionCode='2'" dist/PACKAGE-METADATA.txt
           grep -F "versionName='1.1.0'" dist/PACKAGE-METADATA.txt
-          git archive --format=zip --output=dist/PayeMenbareMola-Manager-v1.0.0-SOURCE.zip HEAD manager-app .github/workflows/owner-feedback-manager.yml
+          git archive --format=zip --output=dist/PayeMenbareMola-Manager-v1.1.0-SOURCE.zip HEAD manager-app .github/workflows/owner-feedback-manager.yml
           (cd dist && sha256sum *.apk *.zip > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: PayeMenbareMola-Manager-v1.0.0-${{ github.run_id }}
+          name: PayeMenbareMola-Manager-v1.1.0-${{ github.run_id }}
           path: dist/
           if-no-files-found: error
       - name: Clean any remaining temporary signing key

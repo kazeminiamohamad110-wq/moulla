@@ -24,18 +24,18 @@ final class ManagerPolicy {
     static long sessionExpiry(String token){
         try{
             if(token==null||!token.matches("[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+"))return -1;
-            String[] parts=token.split("\\\\.",-1);
+            String[] parts=token.split("\\.",-1);
             String payload=new String(Base64.getUrlDecoder().decode(parts[0]),StandardCharsets.UTF_8);
-            Matcher m=Pattern.compile("\\\\\"exp\\\\\"\\\\s*:\\\\s*(\\\\d+)").matcher(payload);
+            Matcher m=Pattern.compile("\"exp\"\\s*:\\s*(\\d+)").matcher(payload);
             return m.find()?Long.parseLong(m.group(1)):-1;
         }catch(Exception e){return -1;}
     }
     static boolean validSession(String token,long exp,long now){
         if(token==null||!token.matches("[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+"))return false;
         try{
-            String[] parts=token.split("\\\\.",-1);
+            String[] parts=token.split("\\.",-1);
             String payload=new String(Base64.getUrlDecoder().decode(parts[0]),StandardCharsets.UTF_8);
-            if(payload.contains("\\\\\"scope\\\\\""))return false;
+            if(payload.contains("\"scope\""))return false;
             long actual=sessionExpiry(token);
             return actual==exp&&exp>now&&exp<=now+12L*60*60*1000+60000;
         }catch(Exception e){return false;}
