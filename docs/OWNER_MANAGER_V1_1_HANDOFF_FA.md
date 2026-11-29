@@ -33,7 +33,7 @@
 - versionName: `1.1.0`
 - حداقل Android: 6.0 (API 23)
 - targetSdk: 34
-- SHA-256 APK: `cdd656264c0cfef688f990226384a081efc32fcf84be5273090302197f906601`
+- SHA-256 APK (build run `46298902442`): `cdd656264c0cfef688f990226384a081efc32fcf84be5273090302197f906601`
 - SHA-256 گواهی: `c7edd33dfc92d90ac12e0a62ac7f09845ce9d7e489430a415f10247e539f157b`
 - گواهی با همان گواهی انتشار مالک امضا شده است؛ برنامه مدیریت شناسه مستقل دارد و جایگزین برنامه اصلی بازار نمی‌شود.
 
@@ -50,16 +50,18 @@
 - نصب و آزمون تعاملی روی گوشی مالک هنوز باید انجام شود؛ به‌خصوص بارگذاری عکس و TXT، ورود واقعی، انتشار مطلب آزمایشیِ تأییدشده و دریافت پیام.
 
 ## لینک‌ها
-- آخرین ساخت و امضای APK مدیریت ۱.۱.۰ روی شاخه ادغام v153: https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46302368404 (artifact: `15326323123`؛ build و آزمون live read-only موفق).
+- ادغام در main: [PR شماره ۱۱](https://github.com/kazeminiamohamad110-wq/moulla/pull/11)، commit `f13bd1ed10f376b2b891230a95c0817abde5443f`.
+- آرشیو عمومی افزایشی v153: [run `46302895310`](https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46302895310)؛ revision 2 با ۲ مطلب عمومی.
+- آخرین ساخت و امضای APK مدیریت ۱.۱.۰ روی شاخه ادغام v153: https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46302502675 (artifact: `15326119388`؛ ساخت و امضای APK و آزمون live read-only موفق).
 
 - اجرای ساخت موفق: https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46298902442
 - فایل APK و گزارش‌ها: https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46298902442/artifacts/15325002685
-- سورس برنامه: https://github.com/kazeminiamohamad110-wq/moulla/tree/integration/owner-v153-final-manager-20261129/manager-app
-- سورس کامل مخزن در همان Commit: https://github.com/kazeminiamohamad110-wq/moulla/archive/refs/heads/integration/owner-v153-final-manager-20261129.zip
+- سورس برنامه: https://github.com/kazeminiamohamad110-wq/moulla/tree/main/manager-app
+- سورس کامل مخزن در همان Commit: https://github.com/kazeminiamohamad110-wq/moulla/archive/refs/heads/main.zip
 
 ## وضعیت سرویس زنده و انتشار
 
 در بررسی read-only مورخ ۲۹ نوامبر ۲۰۲۶، مسیر عمومی manifest پاسخ HTTP 200، پیش‌درخواست CORS فرم بازخورد پاسخ HTTP 204 و صندوق خصوصی بدون احراز هویت پاسخ HTTP 401 داد. این بررسی هیچ پیام خصوصی را نخواند یا ثبت نکرد. در این نوبت هیچ استقرار جدیدی روی Cloudflare انجام نشد و هیچ Secret یا KV تغییر نکرد؛ سرویس از قبل در دسترس بود. ورود واقعی، ارسال یک پیام آزمایشیِ مورد تأیید و کار با اپ روی گوشی مالک همچنان باید به‌صورت تعاملی بررسی شود.
 
-## حفظ پروژه
-این PR کد برنامه مدیریت و منطق Worker/پنل را برای ادغام در `main` آماده می‌کند. هیچ Deploy به Cloudflare انجام نمی‌شود؛ هیچ Secret، KV یا محتوای منتشرشده‌ای خوانده یا تغییر داده نمی‌شود. دارایی‌های APK اصلی بازار در این PR دست‌نخورده می‌مانند.
+## وضعیت نهایی و حفظ پروژه
+تغییرات برنامه مدیریت و نسخه v153 در PR شماره ۱۱ در ۲۹ نوامبر ۲۰۲۶ به `main` ادغام شدند؛ نسخه فعال مخزن اکنون v153 است. آرشیو افزایشی عمومی در `owner-content/all-v153/` تا revision 2 (۲ مطلب عمومی) ساخته شد. در این کار هیچ استقرار جدیدی روی Cloudflare انجام نشد و هیچ Secret یا KV تغییر نکرد؛ فقط manifest و رسانه عمومی برای آرشیو خوانده شدند. هیچ پیام خصوصی بازخوردی خوانده یا ثبت نشد. هیچ منبع، شاخه، tag، release یا آرشیو تاریخی حذف نشده است. نصب و آزمون تعاملی روی گوشی مالک همچنان باقی است؛ انتشار در بازار نیز جداگانه انجام می‌شود.
