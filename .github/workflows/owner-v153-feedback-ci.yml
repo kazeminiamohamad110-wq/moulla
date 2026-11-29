@@ -1,0 +1,73 @@
+name: Moulla v153 feedback intake and market-candidate CI
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/owner-v153-feedback-market, main]
+    paths:
+      - 'app/**'
+      - 'online-content/**'
+      - 'scripts/verify_owner_v153_candidate.py'
+      - 'scripts/verify_active_owner_source.py'
+      - 'scripts/test_v153_feedback*'
+      - 'scripts/build_cloudflare_single_file.mjs'
+      - 'design/owner-v153-candidate-lock.json'
+      - '.github/workflows/owner-v153-feedback-ci.yml'
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: moulla-v153-feedback-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify active source and determine whether v153 checks apply
+        id: candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_active_owner_source.py
+          version="$(python3 -c 'import json; print(json.load(open("design/owner-active-version.json"))["active_version"])')"
+          if [ "$version" = "v153" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "v153 candidate checks enabled."
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Active source is $version; v153-specific checks are not applicable."
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.candidate.outputs.run == 'true'
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        if: steps.candidate.outputs.run == 'true'
+        with:
+          node-version: '22'
+      - name: Verify complete v153 source, original assets and transcript hashes
+        if: steps.candidate.outputs.run == 'true'
+        run: python3 scripts/verify_owner_v153_candidate.py
+      - name: Rebuild single-file Cloudflare Worker and run feedback/transcript tests
+        if: steps.candidate.outputs.run == 'true'
+        run: |
+          node scripts/build_cloudflare_single_file.mjs
+          node --check online-content/worker.js
+          node --check online-content/cloudflare-dashboard-single-file.js
+          node scripts/test_v153_feedback.mjs
+          node scripts/test_v153_feedback_ui.cjs
+          node scripts/test_v152_worker.mjs
+          node scripts/test_v152_online_transcripts.mjs
+          node scripts/test_pmm_content_server.mjs
+          node scripts/test_pmm_content_server.mjs --single-file
+      - name: Full existing regression suite
+        if: steps.candidate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          for t in test_v152_transcript_audio.cjs test_v152_bundled_content.cjs test_owner_all_native_content_parity.cjs test_owner_online_life_visual_match.cjs test_owner_v124_seven_fixes.cjs test_owner_v128_recent_task_audio.cjs test_owner_v129_touch97.cjs test_v16_back_navigation.js test_owner_v118_back_notes.cjs test_course_state_compat.js test_owner_v122_content_startup.cjs test_v152_reader_r4.cjs; do node "scripts/$t"; done
+          python3 scripts/test_v152_archive.py
+          bash scripts/test_native_compile.sh
