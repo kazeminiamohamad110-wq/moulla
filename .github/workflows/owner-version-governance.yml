@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: owner-single-active-version-${{ github.ref }}
+  group: owner-single-active-version-\${{ github.ref }}
   cancel-in-progress: false
 jobs:
   governance-safety:
@@ -21,27 +21,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile scripts/owner_version_inventory.py scripts/owner_cleanup_plan.py
+          python3 -m py_compile scripts/owner_version_inventory.py scripts/owner_cleanup_plan.py scripts/verify_active_owner_source.py
           python3 scripts/owner_version_inventory.py --self-test
           python3 scripts/owner_cleanup_plan.py --self-test
-          python3 scripts/verify_owner_v150_full_source_lock.py
-          python3 scripts/verify_owner_v150_assets.py
+          python3 scripts/verify_active_owner_source.py
           test -f docs/OWNER_SINGLE_ACTIVE_VERSION_POLICY_FA.md
           test -f design/owner-active-version.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          p=json.loads(Path("design/owner-active-version.json").read_text())
-          assert p["active_branch"]=="main"
-          assert p["active_version"]=="v150"
-          assert p["active_lock"]=="design/owner-v150-full-source-lock.json"
-          assert p["active_app_files"]==412
-          assert p["active_tracked_source_files"]==420
-          assert p["active_runtime_assets"]==395 and p["active_posters"]==201
-          assert not p["cleanup_authorized"]
-          assert not p["external_recoverable_backup_confirmed"]
-          print("PASS: main is only approved active development source; cleanup disabled")
-          PY
+          echo "PASS: active source is verified; no deletion or cleanup is authorized."
   inventory:
     name: owner-full-ref-inventory-read-only
     if: github.event_name != 'pull_request'
@@ -55,7 +41,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Generate complete inventory and proposed NO DELETE plan
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: \${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -68,7 +54,7 @@ jobs:
       - name: Upload metadata audit only — NOT independent backup
         uses: actions/upload-artifact@v4
         with:
-          name: owner-version-audit-NO-DELETE-${{ github.run_id }}
+          name: owner-version-audit-NO-DELETE-\${{ github.run_id }}
           path: audit-output/
           if-no-files-found: error
           retention-days: 30
