@@ -58,9 +58,11 @@ jobs:
           test -n "$KEY_DATA" || { echo 'Missing PMM_KEYSTORE_BASE64 secret'; exit 1; }
           printf '%s' "$KEY_DATA" | base64 --decode > "$RUNNER_TEMP/release-keystore"
           test -s "$RUNNER_TEMP/release-keystore"
+          echo "Decoded keystore size: $(wc -c < "$RUNNER_TEMP/release-keystore") bytes"
+          sha256sum "$RUNNER_TEMP/release-keystore" | awk '{print "Decoded keystore SHA-256: " $1}'
       - name: Find matching private-key alias without displaying secrets
         env:
-          PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD }}
+          PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD_V2 || secrets.PMM_KEYSTORE_PASSWORD }}
           PMM_KEY_PASSWORD: ${{ secrets.PMM_KEY_PASSWORD }}
         shell: bash
         run: |
