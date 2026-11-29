@@ -103,7 +103,7 @@ jobs:
       - name: Build signed market release APK
         env:
           PMM_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore
-          PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD }}
+          PMM_KEYSTORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD_V2 || secrets.PMM_KEYSTORE_PASSWORD }}
           PMM_KEY_PASSWORD: ${{ secrets.PMM_KEY_PASSWORD }}
           PMM_KEYSTORE_TYPE: pkcs12
         run: |
