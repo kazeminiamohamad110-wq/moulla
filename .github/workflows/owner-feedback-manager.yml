@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build-manager:
-    if: github.ref == 'refs/heads/release/owner-feedback-manager-v1' || github.ref == 'refs/heads/integration/owner-manager-v1.1-main' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/owner-manager-v1.1-main' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/release/owner-feedback-manager-v1' || github.ref == 'refs/heads/integration/owner-manager-v1.1-main' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
