@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [.github/workflows/owner-content-archive-sync.yml]
+    paths: [.github/workflows/owner-content-archive-sync.yml, scripts/archive_owner_all_sections_v153.py]
 permissions:
   contents: write
 concurrency:
