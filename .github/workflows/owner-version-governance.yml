@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: owner-single-active-version-\${{ github.ref }}
+  group: owner-single-active-version-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   governance-safety:
@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@v4
       - name: Generate complete inventory and proposed NO DELETE plan
         env:
-          GITHUB_TOKEN: \${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -54,7 +54,7 @@ jobs:
       - name: Upload metadata audit only — NOT independent backup
         uses: actions/upload-artifact@v4
         with:
-          name: owner-version-audit-NO-DELETE-\${{ github.run_id }}
+          name: owner-version-audit-NO-DELETE-${{ github.run_id }}
           path: audit-output/
           if-no-files-found: error
           retention-days: 30
