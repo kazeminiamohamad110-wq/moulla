@@ -62,7 +62,7 @@ jobs:
           bt="$ANDROID_HOME/build-tools/35.0.0"
           mkdir -p dist
           "$bt/zipalign" -f -P 16 4 manager-app/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/manager-aligned.apk"
-          "$bt/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/PayeMenbareMola-Manager-v1.0.0.apk "$RUNNER_TEMP/manager-aligned.apk"
+          "$bt/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias "$alias" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out dist/PayeMenbareMola-Manager-v1.1.0.apk "$RUNNER_TEMP/manager-aligned.apk"
       - name: Verify APK identity, signature and alignment
         shell: bash
         run: |
@@ -74,8 +74,8 @@ jobs:
           "$bt/zipalign" -c -P 16 -v 4 "$apk"
           "$bt/aapt" dump badging "$apk" > dist/PACKAGE-METADATA.txt
           grep -F "name='ir.nahj.towhidkarbordi.manager'" dist/PACKAGE-METADATA.txt
-          grep -F "versionCode='1'" dist/PACKAGE-METADATA.txt
-          grep -F "versionName='1.0.0'" dist/PACKAGE-METADATA.txt
+          grep -F "versionCode='2'" dist/PACKAGE-METADATA.txt
+          grep -F "versionName='1.1.0'" dist/PACKAGE-METADATA.txt
           git archive --format=zip --output=dist/PayeMenbareMola-Manager-v1.0.0-SOURCE.zip HEAD manager-app .github/workflows/owner-feedback-manager.yml
           (cd dist && sha256sum *.apk *.zip > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
