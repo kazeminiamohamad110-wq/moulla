@@ -50,7 +50,7 @@
 - نصب و آزمون تعاملی روی گوشی مالک هنوز باید انجام شود؛ به‌خصوص بارگذاری عکس و TXT، ورود واقعی، انتشار مطلب آزمایشیِ تأییدشده و دریافت پیام.
 
 ## لینک‌ها
-- اجرای آخرین CI پس از انتقال به نامزد v153: https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46300313142 (artifact: `15326175495`).
+- آخرین ساخت و امضای APK مدیریت ۱.۱.۰ روی شاخه ادغام v153: https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46302368404 (artifact: `15326323123`؛ build و آزمون live read-only موفق).
 
 - اجرای ساخت موفق: https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46298902442
 - فایل APK و گزارش‌ها: https://github.com/kazeminiamohamad110-wq/moulla/actions/runs/46298902442/artifacts/15325002685
