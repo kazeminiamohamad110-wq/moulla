@@ -4,6 +4,20 @@ const KEY = 'manifest-v1';
 // One free-tier Workers KV namespace holds both the manifest and image objects.
 // This deliberately avoids activating the optional recurring R2 subscription.
 const MEDIA_PREFIX = 'media:';
+const FEEDBACK_PREFIX = 'feedback:item:';
+const FEEDBACK_RATE_PREFIX = 'feedback:rate:';
+const MANAGER_LOGIN_RATE_PREFIX = 'feedback:manager-login-rate:';
+const MANAGER_REVOKED_PREFIX = 'feedback:manager-revoked:';
+const FEEDBACK_TYPES = new Set(['suggestion','criticism','issue','other']);
+const FEEDBACK_STATUSES = new Set(['new','reviewed','archived']);
+const MAX_FEEDBACK_BYTES = 12 * 1024;
+const FEEDBACK_CORS_HEADERS = {
+  'access-control-allow-origin':'*',
+  'access-control-allow-methods':'POST, OPTIONS',
+  'access-control-allow-headers':'content-type',
+  'access-control-max-age':'86400',
+  'vary':'Origin'
+};
 const SECTIONS = new Set([
   'nahj_audio', 'towhid', 'see_god', 'kafi', 'videos', 'photo_quotes', 'guest_sentence_new'
 ]);
@@ -11,11 +25,38 @@ const ALLOWED_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_ITEMS = 3000;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
+const MAX_TRANSCRIPT_BYTES = 128 * 1024;
+const TEXT_SECTIONS = new Set(['nahj_audio','towhid','see_god','kafi']);
+function checkedTranscript(value){
+ if(typeof value!=='string'||!value.trim()||value.includes('\0')||new TextEncoder().encode(value).byteLength>MAX_TRANSCRIPT_BYTES)throw Error('متن خالی یا بیشتر از ۱۲۸ کیلوبایت است.');
+ return value;
+}
+function transcriptMap(old){return {...(old.transcripts||{})};}
+function fitsManifest(next){return new TextEncoder().encode(JSON.stringify(next)).byteLength<=MAX_MANIFEST_BYTES;}
+
 const jsonHeaders = {'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
 const textHeaders = {'content-type':'text/html; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer',
   'content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"};
 
+async function limitedBody(req,limit){
+  const reported=Number(req.headers.get('content-length')||0);
+  if(!Number.isFinite(reported)||reported<0||reported>limit)throw Error('body too large');
+  if(!req.body)return new Uint8Array();
+  const reader=req.body.getReader(), chunks=[];let size=0;
+  try{for(;;){const {value,done}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw Error('body too large')}chunks.push(value)}}finally{reader.releaseLock()}
+  const result=new Uint8Array(size);let offset=0;for(const c of chunks){result.set(c,offset);offset+=c.byteLength}return result;
+}
+async function limitedJson(req,limit=65536){return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await limitedBody(req,limit)))}
 function response(data, status=200) {return new Response(JSON.stringify(data), {status,headers:jsonHeaders});}
+function publicFeedbackResponse(data,status=200){return new Response(JSON.stringify(data),{status,headers:{...jsonHeaders,...FEEDBACK_CORS_HEADERS}});}
+function feedbackText(value,max,required=false){
+ if(value===undefined||value===null)return required?null:'';
+ if(typeof value!=='string')return null;
+ const text=value.trim();
+ if((required&&!text)||text.length>max||text.includes('\0'))return null;
+ return text;
+}
+function feedbackKeyIsValid(value){return typeof value==='string'&&/^feedback:item:[0-9]{13}:[a-f0-9-]{36}$/.test(value);}
 function deny(status=403, error='دسترسی مجاز نیست') {return response({ok:false,error},status);}
 function encode(input) {return btoa(String.fromCharCode(...new TextEncoder().encode(input))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
 function decode(input) {return new TextDecoder().decode(Uint8Array.from(atob(input.replace(/-/g,'+').replace(/_/g,'/')), c=>c.charCodeAt(0)));}
@@ -30,13 +71,21 @@ async function sign(data, secret){
 }
 async function authorized(req,env) {
   if(!env.PMM_SESSION_SECRET)return false;
+  const auth=(req.headers.get('authorization')||'').match(/^Bearer\s+(.+)$/i);
   const cookie=(req.headers.get('cookie')||'').match(/(?:^|;\s*)pmm_admin=([^;]+)/);
-  if(!cookie)return false;
-  const value=cookie[1].split('.');
+  const token=auth?auth[1]:cookie?.[1];
+  if(!token)return false;
+  const value=token.split('.');
   if(value.length!==2)return false;
   try{
     const payload=JSON.parse(decode(value[0]));
-    if(!Number.isInteger(payload.exp)||payload.exp<Date.now()||payload.exp>Date.now()+43200000)return false;
+    const maxAge=payload.scope==='feedback-manager'?7*24*60*60*1000:43200000;
+    if(!Number.isInteger(payload.exp)||payload.exp<Date.now()||payload.exp>Date.now()+maxAge)return false;
+    if(auth&&payload.scope!=='feedback-manager')return false;
+    if(payload.scope==='feedback-manager'){
+      if(typeof payload.nonce!=='string'||!env.PMM_CONTENT)return false;
+      if(await env.PMM_CONTENT.get(MANAGER_REVOKED_PREFIX+payload.nonce))return false;
+    }
     const expected=await sign(value[0],env.PMM_SESSION_SECRET);
     return equal(new TextEncoder().encode(expected),new TextEncoder().encode(value[1]));
   }catch(_){return false;}
@@ -48,7 +97,7 @@ function sameOrigin(req,url) {
 function httpsMedia(value) {
   try{
     const url=new URL(value);
-    return url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&
+    return url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash&&
       ((url.hostname==='eitaa.com'&&/^\/(?:[a-zA-Z0-9_]+\/[0-9]+|joinchat\/[A-Za-z0-9]+)\/?$/.test(url.pathname))||
        ((url.hostname==='aparat.com'||url.hostname==='www.aparat.com')&&/^\/v\/[a-zA-Z0-9_-]+\/?$/.test(url.pathname)));
   }catch(_){return false}
@@ -57,7 +106,7 @@ function validOwnerVideo(value){
   try{
     const u=new URL(value);
     return u.protocol==='https:'&&u.hostname==='dl.kazeminia110.ir'&&
-      !u.username&&!u.password&&!u.port&&
+      !u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&
       /^\/Video\/video-clip\/video-clip(?:%20| )?[0-9]{1,5}\.mp4$/i.test(u.pathname);
   }catch(_){return false;}
 }
@@ -66,7 +115,7 @@ function validOwnerAudio(value,section){
     const u=new URL(value);
     if(u.protocol!=='https:'||u.hostname!=='dl.kazeminia110.ir'||
        u.username||u.password||u.port||u.search||u.hash)return false;
-    if(section==='kafi')return /^\/Audio\/kafi\/(?:kafi kotobe arbae|kafi(?: |%20)[1-9][0-9]{0,2})\.mp3$/.test(u.pathname);
+    if(section==='kafi')return /^\/Audio\/kafi\/(?:kafi(?: |%20)kotobe(?: |%20)arbae|kafi(?: |%20)[1-9][0-9]{0,2})\.mp3$/.test(u.pathname);
     if(section==='nahj_audio')return /^\/Audio\/nahj-al-balaghe\/tartibi\/(?:khotbe\/khotbe|name\/name|hekmat\/hekmat)(?: |%20)[A-Za-z0-9. &%]+\.mp3$/i.test(u.pathname);
     return false;
   }catch(_){return false;}
@@ -81,7 +130,7 @@ function normalizeItem(item,origin){
     result.arabic=item.arabic.trim();result.persian=item.persian.trim();
   } else if(section==='photo_quotes'){
     let image;try{image=new URL(item.url)}catch(_){throw Error('آدرس تصویر معتبر نیست.')}
-    if(image.origin!==origin||!/^\/media\/[a-f0-9-]{36}$/.test(image.pathname))throw Error('تصویر باید از پنل مدیریت بارگذاری شود.');
+    if(image.origin!==origin||image.username||image.password||image.search||image.hash||!/^\/media\/[a-f0-9-]{36}$/.test(image.pathname))throw Error('تصویر باید از پنل مدیریت بارگذاری شود.');
     result.url=image.href;
   }else{
     if(!httpsMedia(item.url)&&!(section==='videos'&&validOwnerVideo(item.url))&&
@@ -90,7 +139,7 @@ function normalizeItem(item,origin){
     result.url=item.url;
     if(section==='videos'&&item.coverUrl){
       let cover;try{cover=new URL(item.coverUrl)}catch(_){throw Error('کاور نامعتبر است.')}
-      if(cover.origin!==origin||!/^\/media\/[a-f0-9-]{36}$/.test(cover.pathname))throw Error('کاور باید در پنل بارگذاری شود.');
+      if(cover.origin!==origin||cover.username||cover.password||cover.search||cover.hash||!/^\/media\/[a-f0-9-]{36}$/.test(cover.pathname))throw Error('کاور باید در پنل بارگذاری شود.');
       result.coverUrl=cover.href;
     }
   }
@@ -122,6 +171,47 @@ export default {
       if(!env.PMM_CONTENT)return deny(503,'پایگاه داده هنوز تنظیم نشده است.');
       return response(await getManifest(env));
     }
+    // Public feedback intake. This endpoint intentionally accepts anonymous messages;
+    // it stores one independent KV record per message and never touches the content manifest.
+    if(path==='/api/feedback'&&method==='OPTIONS')return new Response(null,{status:204,headers:FEEDBACK_CORS_HEADERS});
+    if(path==='/api/feedback'&&method==='POST'){
+      if(!env.PMM_CONTENT)return publicFeedbackResponse({ok:false,error:'سامانه دریافت پیام موقتاً در دسترس نیست.'},503);
+      let data;try{data=await limitedJson(req,MAX_FEEDBACK_BYTES)}catch(_){return publicFeedbackResponse({ok:false,error:'اطلاعات ارسالی معتبر نیست یا حجم آن زیاد است.'},400)}
+      if(!data||typeof data!=='object'||Array.isArray(data))return publicFeedbackResponse({ok:false,error:'ساختار پیام معتبر نیست.'},400);
+      // Honeypot and minimum-completion-time checks deter unsophisticated bots.
+      if(typeof data.website==='string'&&data.website.trim())return publicFeedbackResponse({ok:true},200);
+      const started=Number(data.formStartedAt),now=Date.now();
+      if(!Number.isFinite(started)||started>now+1000||now-started<1400||now-started>30*60*1000)
+        return publicFeedbackResponse({ok:false,error:'فرم منقضی شده است؛ لطفاً دوباره تلاش کنید.'},400);
+      const type=FEEDBACK_TYPES.has(data.type)?data.type:null;
+      const subject=feedbackText(data.subject,120,false);
+      const name=feedbackText(data.name,80,false);
+      const contact=feedbackText(data.contact,120,false);
+      const message=feedbackText(data.message,4000,true);
+      if(!type||subject===null||name===null||contact===null||!message||message.length<10||data.consent!==true)
+        return publicFeedbackResponse({ok:false,error:'نوع پیام، متن پیام و تأیید حریم خصوصی را بررسی کنید.'},400);
+      if(contact){
+        const email=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+        const phone=/^\+?[0-9۰-۹٠-٩][0-9۰-۹٠-٩ ()-]{5,24}$/.test(contact);
+        if(!email&&!phone)return publicFeedbackResponse({ok:false,error:'راه تماس باید ایمیل یا شماره تلفن معتبر باشد.'},400);
+      }
+      // Per-IP 10-minute bucket; only a one-way digest is retained, never the raw IP.
+      const ip=req.headers.get('cf-connecting-ip')||'unknown-client';
+      const bucket=Math.floor(now/600000);
+      const digest=Array.from(await hash((env.PMM_SESSION_SECRET||'pmm-feedback-rate')+'|'+ip+'|'+bucket)).map(v=>v.toString(16).padStart(2,'0')).join('');
+      const rateKey=FEEDBACK_RATE_PREFIX+digest;
+      let rate;try{rate=await env.PMM_CONTENT.get(rateKey,'json')}catch(_){return publicFeedbackResponse({ok:false,error:'بررسی محدودیت ارسال موقتاً در دسترس نیست.'},503)}
+      if((Number(rate?.count)||0)>=3)return publicFeedbackResponse({ok:false,error:'تعداد ارسال پیام در این بازه بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.'},429);
+      try{await env.PMM_CONTENT.put(rateKey,JSON.stringify({count:(Number(rate?.count)||0)+1}),{expirationTtl:720})}catch(_){return publicFeedbackResponse({ok:false,error:'ذخیره پیام موقتاً در دسترس نیست؛ کمی بعد دوباره تلاش کنید.'},503)}
+      const id=crypto.randomUUID();
+      const reverseTime=String(9999999999999-now).padStart(13,'0');
+      const key=FEEDBACK_PREFIX+reverseTime+':'+id;
+      let appVersion='';
+      if(typeof data.appVersion==='string'&&/^[0-9A-Za-z.+_-]{1,32}$/.test(data.appVersion))appVersion=data.appVersion;
+      const record={id,key,type,subject:subject||'',name:name||'',contact:contact||'',message,createdAt:new Date(now).toISOString(),status:'new',appVersion,source:'pmm-android'};
+      try{await env.PMM_CONTENT.put(key,JSON.stringify(record))}catch(_){return publicFeedbackResponse({ok:false,error:'ذخیره پیام موقتاً در دسترس نیست؛ کمی بعد دوباره تلاش کنید.'},503)}
+      return publicFeedbackResponse({ok:true,id,message:'پیام شما با موفقیت ثبت شد.'},201);
+    }
     if(path.startsWith('/media/')&&method==='GET'){
       if(!env.PMM_CONTENT)return deny(503,'فضای محتوا هنوز تنظیم نشده است.');
       const id=path.slice(7);
@@ -132,11 +222,41 @@ export default {
       if(!ALLOWED_MEDIA_TYPES.has(type))return deny(404,'تصویر معتبر نیست');
       return new Response(obj.value,{headers:mediaHeaders(type)});
     }
+    if(path==='/api/manager/login'&&method==='POST'){
+      if(!env.PMM_CONTENT||!env.PMM_ADMIN_PASSWORD||!env.PMM_SESSION_SECRET||env.PMM_ADMIN_PASSWORD.length<16||env.PMM_SESSION_SECRET.length<32)
+        return deny(503,'ورود اپ مدیریت هنوز ایمن پیکربندی نشده است.');
+      let data;try{data=await limitedJson(req,4096)}catch(_){return deny(400,'درخواست نامعتبر است.');}
+      const candidate=typeof data.password==='string'?data.password:'';
+      if(candidate.length>500)return deny(400);
+      const ip=req.headers.get('cf-connecting-ip')||'unknown-manager-client';
+      const bucket=Math.floor(Date.now()/900000);
+      const digest=Array.from(await hash(env.PMM_SESSION_SECRET+'|manager-login|'+ip+'|'+bucket)).map(v=>v.toString(16).padStart(2,'0')).join('');
+      const rateKey=MANAGER_LOGIN_RATE_PREFIX+digest;
+      const rate=await env.PMM_CONTENT.get(rateKey,'json');
+      if((Number(rate?.count)||0)>=5)return deny(429,'تعداد تلاش ورود بیش از حد مجاز است.');
+      try{await env.PMM_CONTENT.put(rateKey,JSON.stringify({count:(Number(rate?.count)||0)+1}),{expirationTtl:1020})}catch(_){return deny(503,'بررسی ورود موقتاً در دسترس نیست.');}
+      if(!equal(await hash(candidate),await hash(env.PMM_ADMIN_PASSWORD)))return deny(401,'رمز مدیریت اشتباه است.');
+      const payload=encode(JSON.stringify({exp:Date.now()+7*24*60*60*1000,nonce:crypto.randomUUID(),scope:'feedback-manager'}));
+      const token=payload+'.'+await sign(payload,env.PMM_SESSION_SECRET);
+      return response({ok:true,token,expiresAt:Date.now()+7*24*60*60*1000,scope:'feedback-manager'});
+    }
+    if(path==='/api/manager/logout'&&method==='POST'){
+      if(!await authorized(req,env))return deny(401,'نشست اپ مدیریت معتبر نیست.');
+      const auth=(req.headers.get('authorization')||'').match(/^Bearer\s+(.+)$/i);
+      if(!auth)return deny(400,'توکن اپ مدیریت پیدا نشد.');
+      try{
+        const tokenParts=auth[1].split('.');if(tokenParts.length!==2)return deny(400);
+        const payload=JSON.parse(decode(tokenParts[0]));
+        if(payload.scope!=='feedback-manager'||typeof payload.nonce!=='string')return deny(403);
+        await env.PMM_CONTENT.put(MANAGER_REVOKED_PREFIX+payload.nonce,'1',{expirationTtl:7*24*60*60});
+        return response({ok:true});
+      }catch(_){return deny(400,'توکن اپ مدیریت نامعتبر است.');}
+    }
     if(path==='/api/login'&&method==='POST'){
       if(!sameOrigin(req,u))return deny();
       if(!env.PMM_ADMIN_PASSWORD||!env.PMM_SESSION_SECRET||
          env.PMM_ADMIN_PASSWORD.length<16||env.PMM_SESSION_SECRET.length<32)return deny(503,'مدیریت هنوز ایمن پیکربندی نشده است.');
-      let data;try{data=await req.json()}catch(_){return deny(400,'درخواست نامعتبر است')}
+      let data;try{data=await limitedJson(req)}catch(_){return deny(400,'درخواست نامعتبر است')}
       const candidate=typeof data.password==='string'?data.password:'';
       if(candidate.length>500)return deny(400);
       if(!equal(await hash(candidate),await hash(env.PMM_ADMIN_PASSWORD)))return deny(401,'رمز مدیریت اشتباه است.');
@@ -148,9 +268,32 @@ export default {
     }
     if(path.startsWith('/api/admin/')){
       if(!await authorized(req,env))return deny(401,'ابتدا وارد پنل مدیریت شوید.');
-      if(method!=='GET'&&!sameOrigin(req,u))return deny();
+      const bearerManager=/^Bearer\s+/i.test(req.headers.get('authorization')||'');
+      if(bearerManager&&!['/api/admin/feedback','/api/admin/feedback/status'].includes(path))return deny(403,'توکن اپ مدیریت فقط به صندوق پیام‌ها دسترسی دارد.')
+      if(method!=='GET'&&!sameOrigin(req,u)&&!bearerManager)return deny();
       if(!env.PMM_CONTENT)return deny(503,'پایگاه داده تنظیم نشده است.');
       if(path==='/api/admin/state'&&method==='GET')return response({ok:true,manifest:await getManifest(env)});
+      if(path==='/api/admin/feedback'&&method==='GET'){
+        const requested=Number(u.searchParams.get('limit')||50);
+        const limit=Number.isInteger(requested)?Math.min(100,Math.max(1,requested)):50;
+        const cursor=u.searchParams.get('cursor')||undefined;
+        if(cursor&&cursor.length>2048)return deny(400,'نشانگر صفحه نامعتبر است.');
+        const listed=await env.PMM_CONTENT.list({prefix:FEEDBACK_PREFIX,limit,...(cursor?{cursor}:{})});
+        const rows=await Promise.all(listed.keys.map(async entry=>{
+          try{return await env.PMM_CONTENT.get(entry.name,'json')}catch(_){return null}
+        }));
+        const items=rows.filter(row=>row&&row.id&&FEEDBACK_STATUSES.has(row.status));
+        return response({ok:true,items,cursor:listed.list_complete?null:(listed.cursor||null),hasMore:!listed.list_complete});
+      }
+      if(path==='/api/admin/feedback/status'&&method==='POST'){
+        let data;try{data=await limitedJson(req,4096)}catch(_){return deny(400,'درخواست نامعتبر است.')}
+        if(!feedbackKeyIsValid(data.key)||!FEEDBACK_STATUSES.has(data.status))return deny(400,'شناسه یا وضعیت پیام معتبر نیست.');
+        const raw=await env.PMM_CONTENT.get(data.key);if(!raw)return deny(404,'پیام پیدا نشد.');
+        let record;try{record=JSON.parse(raw)}catch(_){return deny(500,'اطلاعات پیام قابل خواندن نیست.')}
+        if(data.expectedUpdatedAt&&data.expectedUpdatedAt!==record.updatedAt&&data.expectedUpdatedAt!==record.createdAt)return deny(409,'پیام تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
+        if(record.status!==data.status){record.status=data.status;record.updatedAt=new Date().toISOString();await env.PMM_CONTENT.put(data.key,JSON.stringify(record));}
+        return response({ok:true,item:record});
+      }
       if(path==='/api/admin/logout'&&method==='POST'){
         const res=response({ok:true});res.headers.append('set-cookie','pmm_admin=; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=0');return res;
       }
@@ -158,7 +301,7 @@ export default {
         const type=(req.headers.get('content-type')||'').split(';')[0].toLowerCase();
         const reported=Number(req.headers.get('content-length')||0);
         if(!ALLOWED_MEDIA_TYPES.has(type)||reported>MAX_IMAGE_BYTES)return deny(413,'فقط تصویر JPEG/PNG/WebP تا ۸ مگابایت مجاز است.');
-        const buf=await req.arrayBuffer();
+        let buf;try{buf=(await limitedBody(req,MAX_IMAGE_BYTES)).buffer}catch(_){return deny(413,'حجم تصویر بیش از حد مجاز است.')}
         if(buf.byteLength>MAX_IMAGE_BYTES||!validImageMagic(new Uint8Array(buf),type))return deny(400,'فایل تصویر معتبر نیست.');
         const key=crypto.randomUUID();
         await env.PMM_CONTENT.put(MEDIA_PREFIX+key,buf,{metadata:{contentType:type}});
@@ -167,28 +310,52 @@ export default {
       if(path==='/api/admin/publish'&&method==='POST'){
         const old=await getManifest(env);
         if(old.items.length>=MAX_ITEMS)return deny(409,'حداکثر تعداد مطالب ثبت شده است.');
-        let data;try{data=await req.json()}catch(_){return deny(400,'داده نامعتبر است.')}
+        let data;try{data=await limitedJson(req,256*1024)}catch(_){return deny(400,'داده نامعتبر است.')}
         let item;try{item=normalizeItem(data,u.origin)}catch(e){return deny(400,e.message)}
         item.revision=old.revision+1;
         const next={schema:1,revision:old.revision+1,updatedAt:new Date().toISOString(),
           items:[...old.items,item]};
-        if(JSON.stringify(next).length>MAX_MANIFEST_BYTES)return deny(413,'حجم فهرست بیش از حد است.');
+        const texts=transcriptMap(old);
+        if(data.transcript!==undefined){
+          if(!TEXT_SECTIONS.has(item.section))return deny(400,'این بخش متن جلسه ندارد.');
+          try{texts[item.id]={revision:next.revision,text:checkedTranscript(data.transcript)}}catch(e){return deny(400,e.message)}
+        }
+        if(Object.keys(texts).length)next.transcripts=texts;
+        if(!fitsManifest(next))return deny(413,'حجم فهرست بیش از حد است.');
+        await env.PMM_CONTENT.put(KEY,JSON.stringify(next));
+        return response({ok:true,manifest:next});
+      }
+      if(path==='/api/admin/transcript'&&method==='POST'){
+        let data;try{data=await limitedJson(req,256*1024)}catch(_){return deny(400,'داده نامعتبر است.')}
+        if(!data||typeof data.id!=='string'||!Number.isSafeInteger(data.expectedRevision))return deny(400,'شناسه یا نسخه نامعتبر است.');
+        const old=await getManifest(env),item=old.items.find(row=>row.id===data.id);
+        if(!item||!TEXT_SECTIONS.has(item.section))return deny(404,'جلسه یافت نشد.');
+        if(old.revision!==data.expectedRevision)return deny(409,'فهرست تغییر کرده است؛ ابتدا تازه‌سازی کنید.');
+        let text;try{text=data.text===null?null:checkedTranscript(data.text)}catch(e){return deny(400,e.message)}
+        const texts=transcriptMap(old);
+        if((texts[item.id]?.text??null)===text)return response({ok:true,manifest:old});
+        const next={...old,revision:old.revision+1,updatedAt:new Date().toISOString()};
+        if(text===null)delete texts[item.id];else texts[item.id]={revision:next.revision,text};
+        next.transcripts=texts;
+        // Item id, URL and original publication revision stay unchanged.
+        if(!fitsManifest(next))return deny(413,'ظرفیت فهرست محتوا تکمیل شده است.');
         await env.PMM_CONTENT.put(KEY,JSON.stringify(next));
         return response({ok:true,manifest:next});
       }
       if(path==='/api/admin/remove'&&method==='POST'){
-        let body;try{body=await req.json()}catch(_){return deny(400)}
+        let body;try{body=await limitedJson(req)}catch(_){return deny(400)}
         if(typeof body.id!=='string')return deny(400);
         const old=await getManifest(env),nextItems=old.items.filter(item=>item.id!==body.id);
         if(nextItems.length===old.items.length)return deny(404,'مطلب پیدا نشد.');
         const next={schema:1,revision:old.revision+1,updatedAt:new Date().toISOString(),items:nextItems};
+        const texts=transcriptMap(old);delete texts[body.id];if(Object.keys(texts).length||old.transcripts)next.transcripts=texts;
         await env.PMM_CONTENT.put(KEY,JSON.stringify(next));
         // A deleted photo should not consume the owner's limited free KV storage.
         const removed=old.items.find(item=>item.id===body.id);
         if(removed?.section==='photo_quotes'||removed?.coverUrl){
           try{
             const uri=new URL(removed.coverUrl||removed.url);
-            if(uri.origin===u.origin && /^\/media\/[a-f0-9-]{36}$/.test(uri.pathname)){
+            if(uri.origin===u.origin && /^\/media\/[a-f0-9-]{36}$/.test(uri.pathname)&&!nextItems.some(item=>item.url===uri.href||item.coverUrl===uri.href)){
               await env.PMM_CONTENT.delete(MEDIA_PREFIX+uri.pathname.slice(7));
             }
           }catch(_){/* The manifest removal itself has succeeded. */}
