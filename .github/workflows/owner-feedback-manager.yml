@@ -45,8 +45,8 @@ jobs:
       - name: Sign only manager APK using existing owner certificate
         shell: bash
         env:
-          KEY_DATA: ${{ secrets.PMM_KEYSTORE_BASE64_V2 }}
-          STORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD_V2 }}
+          KEY_DATA: ${{ secrets.PMM_KEYSTORE_BASE64_V2 || secrets.PMM_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PMM_KEYSTORE_PASSWORD_V2 || secrets.PMM_KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.PMM_KEY_PASSWORD }}
           EXPECTED: c7edd33dfc92d90ac12e0a62ac7f09845ce9d7e489430a415f10247e539f157b
         run: |
@@ -54,7 +54,8 @@ jobs:
           umask 077
           key="$RUNNER_TEMP/manager-signing-key"
           trap 'rm -f "$key" "$RUNNER_TEMP/manager-aligned.apk"' EXIT
-          test -n "$KEY_DATA" && test -n "$STORE_PASSWORD"
+          test -n "$KEY_DATA" || { echo "::error::Signing key secret missing"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "::error::Signing password secret missing"; exit 1; }
           printf '%s' "$KEY_DATA" | base64 --decode > "$key"
           export KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
           alias="$(java manager-app/signing/FindManagerKey.java "$key" "$EXPECTED")"
