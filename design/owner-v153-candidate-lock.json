@@ -17,7 +17,8 @@
     "online-content/README_FA.md",
     "online-content/admin-page.js",
     "online-content/cloudflare-dashboard-single-file.js",
-    "online-content/worker.js"
+    "online-content/worker.js",
+    "online-content/wrangler.toml"
   ],
   "git_blob_sha1": {
     "app/build.gradle": "0c7f596080006756dd18af964b2b8a59cb1dbfbd",
@@ -1211,7 +1212,7 @@
     "app/src/main/assets/pmm_offline_course.js": "185db38917a4ee847fec46e4b3990580cc55e37d",
     "app/src/main/assets/pmm_offline_course_logic.js": "79033cf9cf1f7f913c888bb64e7f51c822b63727",
     "app/src/main/assets/pmm_online_updates.css": "d83f367be3a9d0c485c68566f9a11100dbe898b3",
-    "app/src/main/assets/pmm_online_updates.js": "3725b3b7018d77d83327aca7319c2251176bba5f",
+    "app/src/main/assets/pmm_online_updates.js": "ef9594a5566b2dce064f26285d92863499407701",
     "app/src/main/assets/pmm_session_text_v152.css": "9b6040b1d5ed5c55d95b67728c6016640124e801",
     "app/src/main/assets/pmm_session_text_v152.js": "fa87d2eae18aac3b749863ccf81a4264aa4a71ce",
     "app/src/main/assets/pmm_unified_background_audio_v124.js": "b9b5b93616199c79a4a9a4129afdfc67b1c2dc37",
@@ -1236,9 +1237,9 @@
     "gradle.properties": "fb1a08d290b24dd0c275336ae8d8f59f5137b63f",
     "online-content/README_FA.md": "46ed6248050d10d2b54c018a304d9e9027a518cf",
     "online-content/admin-page.js": "fd4bad710a953e17edec6acf141f9468a2b4e4da",
-    "online-content/cloudflare-dashboard-single-file.js": "bf934be54592c781e30badb0c5fcd107035150cc",
-    "online-content/worker.js": "e12a6ebd856a910126d6967b7b1dff69df195b19",
-    "online-content/wrangler.toml": "b0bb92f3c7180842f0944c748f7c47884c67f6ad",
+    "online-content/cloudflare-dashboard-single-file.js": "7240235bdf611c35a5eb05cf88b7099964ff43bf",
+    "online-content/worker.js": "4ec0978b2bf676bb4fc6c81b0de9039547bc2480",
+    "online-content/wrangler.toml": "d1de97999d9da426e85d9db43065089026505960",
     "settings.gradle": "ae638a4f3f2bc4543a973a5373f5e514187a5cd3"
   },
   "asset_sha256": {
@@ -2430,7 +2431,7 @@
     "pmm_offline_course.js": "dbb0280795a0d31cdf6cafbdd2a319c5e0a4cff9faccda26b6c8481ca989c583",
     "pmm_offline_course_logic.js": "49a632fbe369d450a6b276d027569ab231eb37a4c7bad9f5ddfa229ae07965ef",
     "pmm_online_updates.css": "b07a28c2a0dbd62810d0834c0824f44e7f5392a99e96b3788300ea4f696c60c2",
-    "pmm_online_updates.js": "410e08043a1edb5529ef0559cbe264b5eaca58edba6c5f799436e07b863ff9a4",
+    "pmm_online_updates.js": "6a9e6b9914de9a301bec2fc3999d1d4137124a9bbd23c794943288ac5765f168",
     "pmm_session_text_v152.css": "56c87f6e055a6ecf77e46a2cf02ae0d5ff8c36a8579ba6e2981c9d1a8009b483",
     "pmm_session_text_v152.js": "354a8a5a935dd339f29f76b732467362a54fc4038db269c96e57a101a56cea56",
     "pmm_unified_background_audio_v124.js": "11f0fb84a2567d101ae8a1edaa5fde9033a456b85a7b9b55c19d8030d02b31e0",

@@ -247,10 +247,43 @@ function applyManifest(manifest){
   if(screen==='list'&&['nahj','towhid','life','kafi','clips'].includes(section))render();
   if(screen==='gallery'&&typeof galleryRenderGrid==='function')galleryRenderGrid();
 }
-function receiveManifest(raw){
+// A malformed individual record must not block unrelated approved updates.
+ // Never infer deletion from a partially invalid manifest; retain known rows.
+ function recoverManifest(raw){
+   if(!raw||raw.schema!==1||!Number.isSafeInteger(raw.revision)||raw.revision<0||!Array.isArray(raw.items)||raw.items.length>3000)return null;
+   if(validManifest(raw)&&raw.items.every(item=>item.section!=='nahj_audio'||nahjGroup(item)))return raw;
+   var items=[],seen=new Set(),badRows=false;
+   for(var item of raw.items){
+     if(!validManifest({schema:1,revision:raw.revision,items:[item]})||seen.has(item.id)||(item.section==='nahj_audio'&&!nahjGroup(item))){badRows=true;continue;}
+     seen.add(item.id);items.push(item);
+   }
+   if(raw.items.length&&!items.length)return null;
+   if(badRows&&current)for(var old of current.items)if(!seen.has(old.id)&&old.revision<=raw.revision){seen.add(old.id);items.push(old);}
+   var out={schema:1,revision:raw.revision,items:items};
+   var badTexts=false,texts=Object.create(null);
+   if(raw.transcripts!==undefined){
+     if(!raw.transcripts||typeof raw.transcripts!=='object'||Array.isArray(raw.transcripts))badTexts=true;
+     else for(var [id,entry] of Object.entries(raw.transcripts)){
+       var row=items.find(x=>x.id===id);
+       if(row&&validManifest({schema:1,revision:raw.revision,items:[row],transcripts:{[id]:entry}}))texts[id]=entry;
+       else badTexts=true;
+     }
+   }
+   if((badRows||badTexts)&&current)for(var [id,entry] of Object.entries(current.transcripts||{})){
+     var row=items.find(x=>x.id===id);
+     if(!Object.prototype.hasOwnProperty.call(texts,id)&&row&&validManifest({schema:1,revision:raw.revision,items:[row],transcripts:{[id]:entry}}))texts[id]=entry;
+   }
+   if(raw.transcripts!==undefined||Object.keys(texts).length)out.transcripts=texts;
+   if(!validManifest(out))return null;
+   if(current&&JSON.stringify(out.items)===JSON.stringify(current.items)&&JSON.stringify(out.transcripts||{})===JSON.stringify(current.transcripts||{}))return null;
+   console.warn('PMM: invalid online records ignored; known content retained.');
+   return out;
+ }
+ function receiveManifest(raw){
   var manifest;
   try{manifest=typeof raw==='string'?JSON.parse(raw):raw}catch(_){return;}
-  if(!validManifest(manifest))return;
+  manifest=recoverManifest(manifest);
+  if(!manifest)return;
   if(manifest.revision<accepted||(current&&manifest.revision<current.revision))return;
   current=manifest;
   if(manifest.revision>accepted){

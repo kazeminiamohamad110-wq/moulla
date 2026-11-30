@@ -87,7 +87,7 @@ async function authorized(req,env) {
       if(await env.PMM_CONTENT.get(MANAGER_REVOKED_PREFIX+payload.nonce))return false;
     }
     const expected=await sign(value[0],env.PMM_SESSION_SECRET);
-    return equal(new TextEncoder().encode(expected),new TextEncoder().encode(value[1]));
+    return equal(new TextEncoder().encode(expected),new TextEncoder().encode(value[1])) ? {scope:payload.scope==='feedback-manager'?'feedback-manager':'owner-admin'} : false;
   }catch(_){return false;}
 }
 function sameOrigin(req,url) {
@@ -107,7 +107,7 @@ function validOwnerVideo(value){
     const u=new URL(value);
     return u.protocol==='https:'&&u.hostname==='dl.kazeminia110.ir'&&
       !u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&
-      /^\/Video\/video-clip\/video-clip(?:%20| )?[0-9]{1,5}\.mp4$/i.test(u.pathname);
+      /^\/Video\/video-clip\/video-clip(?:%20| )[1-9][0-9]{0,4}\.mp4$/i.test(u.pathname);
   }catch(_){return false;}
 }
 function validOwnerAudio(value,section){
@@ -136,6 +136,8 @@ function normalizeItem(item,origin){
     if(!httpsMedia(item.url)&&!(section==='videos'&&validOwnerVideo(item.url))&&
        !((section==='kafi'||section==='nahj_audio')&&validOwnerAudio(item.url,section)))
       throw Error('لینک معتبر ایتا، آپارات یا فایل مستقیم صوت/تصویر مالک لازم است.');
+    if(section==='nahj_audio'&&!(/\/khotbe\/khotbe(?: |%20)|\/name\/name(?: |%20)|\/hekmat\/hekmat(?: |%20)/.test(item.url)||/خطبه|نامه|حکمت/.test(result.title)))
+      throw Error('عنوان نهج البلاغه باید مشخص کند: خطبه، نامه یا حکمت.');
     result.url=item.url;
     if(section==='videos'&&item.coverUrl){
       let cover;try{cover=new URL(item.coverUrl)}catch(_){throw Error('کاور نامعتبر است.')}
@@ -161,7 +163,7 @@ function validImageMagic(bytes,type) {
   return false;
 }
 
-export default {
+const core = {
   async fetch(req,env){
     const u=new URL(req.url),path=u.pathname,method=req.method;
     if(path==='/admin'&&method==='GET'){
@@ -181,8 +183,8 @@ export default {
       // Honeypot and minimum-completion-time checks deter unsophisticated bots.
       if(typeof data.website==='string'&&data.website.trim())return publicFeedbackResponse({ok:true},200);
       const started=Number(data.formStartedAt),now=Date.now();
-      if(!Number.isFinite(started)||started>now+1000||now-started<1400||now-started>30*60*1000)
-        return publicFeedbackResponse({ok:false,error:'فرم منقضی شده است؛ لطفاً دوباره تلاش کنید.'},400);
+      if(!Number.isFinite(started)||started>now+1000||now-started<1400)
+        return publicFeedbackResponse({ok:false,error:'لطفاً کمی صبر کنید و دوباره تلاش کنید.'},400);
       const type=FEEDBACK_TYPES.has(data.type)?data.type:null;
       const subject=feedbackText(data.subject,120,false);
       const name=feedbackText(data.name,80,false);
@@ -267,9 +269,11 @@ export default {
       return res;
     }
     if(path.startsWith('/api/admin/')){
-      if(!await authorized(req,env))return deny(401,'ابتدا وارد پنل مدیریت شوید.');
-      const bearerManager=/^Bearer\s+/i.test(req.headers.get('authorization')||'');
-      if(bearerManager&&!['/api/admin/feedback','/api/admin/feedback/status'].includes(path))return deny(403,'توکن اپ مدیریت فقط به صندوق پیام‌ها دسترسی دارد.')
+      const session=await authorized(req,env);
+      if(!session)return deny(401,'ابتدا وارد پنل مدیریت شوید.');
+      const limitedManager=session.scope==='feedback-manager';
+      const bearerManager=limitedManager&&/^Bearer\s+/i.test(req.headers.get('authorization')||'');
+      if(limitedManager&&!['/api/admin/feedback','/api/admin/feedback/status'].includes(path))return deny(403,'توکن اپ مدیریت فقط به صندوق پیام‌ها دسترسی دارد.')
       if(method!=='GET'&&!sameOrigin(req,u)&&!bearerManager)return deny();
       if(!env.PMM_CONTENT)return deny(503,'پایگاه داده تنظیم نشده است.');
       if(path==='/api/admin/state'&&method==='GET')return response({ok:true,manifest:await getManifest(env)});
@@ -290,8 +294,9 @@ export default {
         if(!feedbackKeyIsValid(data.key)||!FEEDBACK_STATUSES.has(data.status))return deny(400,'شناسه یا وضعیت پیام معتبر نیست.');
         const raw=await env.PMM_CONTENT.get(data.key);if(!raw)return deny(404,'پیام پیدا نشد.');
         let record;try{record=JSON.parse(raw)}catch(_){return deny(500,'اطلاعات پیام قابل خواندن نیست.')}
-        if(data.expectedUpdatedAt&&data.expectedUpdatedAt!==record.updatedAt&&data.expectedUpdatedAt!==record.createdAt)return deny(409,'پیام تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
-        if(record.status!==data.status){record.status=data.status;record.updatedAt=new Date().toISOString();await env.PMM_CONTENT.put(data.key,JSON.stringify(record));}
+        const version=record.updatedAt||record.createdAt;
+        if(typeof data.expectedUpdatedAt!=='string'||data.expectedUpdatedAt!==version)return deny(409,'پیام تغییر کرده است؛ فهرست را تازه‌سازی کنید.');
+        if(record.status!==data.status){record.status=data.status;record.updatedAt=new Date(Math.max(Date.now(),(Date.parse(version)||0)+1)).toISOString();await env.PMM_CONTENT.put(data.key,JSON.stringify(record));}
         return response({ok:true,item:record});
       }
       if(path==='/api/admin/logout'&&method==='POST'){
@@ -364,5 +369,67 @@ export default {
       }
     }
     return deny(404,'مسیر یافت نشد.');
+  }
+};
+
+// Serialize owner changes across requests and Worker isolates. Keep the
+// existing public KV and mirror before success. Durable pending writes recover
+// before the next owner operation; never start another from a stale KV value.
+const coordinatedPaths = new Set(['/api/admin/state','/api/admin/feedback','/api/admin/feedback/status','/api/admin/publish','/api/admin/transcript','/api/admin/remove']);
+export class PmmWriteCoordinator {
+  constructor(state,env){
+    this.state=state;this.env=env;this.sql=state.storage.sql;this.tail=Promise.resolve();
+    this.sql.exec('CREATE TABLE IF NOT EXISTS latest (key TEXT PRIMARY KEY, value TEXT NOT NULL, pending INTEGER NOT NULL, attempted INTEGER NOT NULL)');
+  }
+  row(key){return this.sql.exec('SELECT key,value,pending,attempted FROM latest WHERE key=?',key).toArray()[0];}
+  async flush(row){
+    const wait=Math.max(0,1100-(Date.now()-row.attempted));
+    if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+    this.sql.exec('UPDATE latest SET attempted=? WHERE key=?',Date.now(),row.key);
+    await this.state.storage.sync();
+    await this.env.PMM_CONTENT.put(row.key,row.value);
+    this.sql.exec('UPDATE latest SET pending=0 WHERE key=?',row.key);
+    await this.state.storage.sync();
+  }
+  async run(req){
+    const kv=this.env.PMM_CONTENT;
+    if(!kv)return deny(503,'پایگاه داده تنظیم نشده است.');
+    for(const row of this.sql.exec('SELECT key,value,pending,attempted FROM latest WHERE pending=1').toArray())await this.flush(row);
+    const managed=key=>key===KEY||key.startsWith(FEEDBACK_PREFIX);
+    const overlay={
+      get:async(key,format)=>{
+        const row=managed(key)?this.row(key):null;
+        return row?(format==='json'?JSON.parse(row.value):row.value):kv.get(key,format);
+      },
+      put:async(key,value,options)=>{
+        if(!managed(key))return kv.put(key,value,options);
+        this.sql.exec('INSERT INTO latest(key,value,pending,attempted) VALUES(?,?,1,0) ON CONFLICT(key) DO UPDATE SET value=excluded.value,pending=1',key,String(value));
+        await this.state.storage.sync();
+        await this.flush(this.row(key));
+      },
+      list:options=>kv.list(options),
+      getWithMetadata:(key,format)=>kv.getWithMetadata(key,format),
+      delete:key=>kv.delete(key)
+    };
+    return core.fetch(req,{...this.env,PMM_CONTENT:overlay});
+  }
+  fetch(req){
+    const job=this.tail.then(()=>this.run(req));
+    this.tail=job.catch(()=>{});
+    return job.catch(()=>deny(503,'ثبت یا همگام‌سازی موقتاً کامل نشد؛ ابتدا فهرست را تازه‌سازی کنید.'));
+  }
+}
+export default {
+  async fetch(req,env){
+    const path=new URL(req.url).pathname;
+    if(coordinatedPaths.has(path)){
+      const session=await authorized(req,env);
+      if(!session)return deny(401,'ابتدا وارد پنل مدیریت شوید.');
+      if(session.scope==='feedback-manager'&&!['/api/admin/feedback','/api/admin/feedback/status'].includes(path))return deny(403,'توکن اپ مدیریت فقط به صندوق پیام‌ها دسترسی دارد.');
+      if(!env.PMM_WRITE_COORDINATOR)return deny(503,'سامانه ثبت ایمن هنوز پیکربندی نشده است.');
+      try{return await env.PMM_WRITE_COORDINATOR.get(env.PMM_WRITE_COORDINATOR.idFromName('owner-content-v1')).fetch(req);}
+      catch(_){return deny(503,'سامانه ثبت ایمن موقتاً در دسترس نیست.');}
+    }
+    return core.fetch(req,env);
   }
 };
