@@ -21,13 +21,13 @@ for(const file of ['worker.js','cloudflare-dashboard-single-file.js']){
  assert.equal((await publish('Wrong clip','videos','https://dl.kazeminia110.ir/Video/video-clip/video-clip1.mp4')).status,400);
  assert.equal((await publish('Unknown group','nahj_audio','https://www.aparat.com/v/test')).status,400);
  const both=await Promise.all([publish('Concurrent A'),publish('Concurrent B')]);assert.deepEqual(both.map(r=>r.status),[200,200]);
- let m=JSON.parse(mem.get('manifest-v1'));assert.equal(m.revision,4);assert.deepEqual(m.items.map(x=>x.title),['Original session','Concurrent A','Concurrent B']);
+ let m=JSON.parse(mem.get('manifest-v1'));assert.equal(m.revision,4);assert.equal(m.items[0].title,'Original session');assert.deepEqual(new Set(m.items.slice(1).map(x=>x.title)),new Set(['Concurrent A','Concurrent B']));assert.deepEqual(m.items.map(x=>x.revision),[2,3,4]);const concurrentOrder=m.items.slice(1).map(x=>x.title);
  stale=true;bindCoordinator(env,PmmWriteCoordinator,backing);
  assert.equal((await publish('After restart')).status,200);stale=false;
  m=JSON.parse(mem.get('manifest-v1'));assert.equal(m.revision,5);assert.equal(m.items.length,4);
  fail=true;assert.equal((await publish('Pending mirror')).status,503);fail=false;bindCoordinator(env,PmmWriteCoordinator,backing);
  assert.equal((await publish('After recovery')).status,200);
- m=JSON.parse(mem.get('manifest-v1'));assert.deepEqual(m.items.map(x=>x.title),['Original session','Concurrent A','Concurrent B','After restart','Pending mirror','After recovery']);
+ m=JSON.parse(mem.get('manifest-v1'));assert.deepEqual(m.items.map(x=>x.title),['Original session',...concurrentOrder,'After restart','Pending mirror','After recovery']);
  res=await req('/api/feedback',{type:'suggestion',message:'A valid long-written feedback message',consent:true,formStartedAt:Date.now()-2*60*60*1000},{'cf-connecting-ip':'192.0.2.10'});
  assert.equal(res.status,201);const key=[...mem.keys()].find(k=>k.startsWith('feedback:item:'));const row=JSON.parse(mem.get(key));
  const status=(status,expectedUpdatedAt)=>req('/api/admin/feedback/status',{key,status,expectedUpdatedAt},{authorization:'Bearer '+token});
