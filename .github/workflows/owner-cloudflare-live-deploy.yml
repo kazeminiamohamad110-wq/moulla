@@ -36,6 +36,12 @@ jobs:
           grep -Fq 'download-clip-prompt' online-content/cloudflare-dashboard-single-file.js
           grep -Fq 'upload-clip-cover' online-content/cloudflare-dashboard-single-file.js
           grep -Fq 'copy-clip-cover-link' online-content/cloudflare-dashboard-single-file.js
+      - name: Block legacy deployment for the coordinator candidate
+        run: |
+          if grep -Fq 'export class PmmWriteCoordinator' online-content/worker.js; then
+            echo 'NO DEPLOY: coordinated writes require a separately approved staged binding migration and verified backup.'
+            exit 1
+          fi
       - name: Verify presence of Cloudflare deployment permissions without exposing secrets
         shell: bash
         run: |

@@ -61,4 +61,11 @@ const kept=entries.filter(v=>!['see_god','photo_quotes'].includes(v.section));
 api.receiveManifest({schema:1,revision:2,items:kept});e('pmm-update-accept').events.click();
 assert.equal(data.life.length,1);assert.equal(native.PMM_PHOTO_QUOTES_VIEW.urls.length,0);
 assert.equal(data.towhid.length,2);assert.equal(clips.length,2);
-console.log('PASS: all seven sections reuse native art, playback/catalog, photo wheel, reading panels; no duplication or lost originals');
+// Mixed invalid/new records must not erase existing entries or block valid updates.
+const malformed=mk(30,'nahj_audio','Unknown group','https://www.aparat.com/v/bad');
+const newValid=mk(31,'towhid','جلسه ۳','https://www.aparat.com/v/towhid3',{revision:3});
+const wrongClip=mk(32,'videos','Invalid clip','https://dl.kazeminia110.ir/Video/video-clip/video-clip32.mp4',{revision:3});
+api.receiveManifest({schema:1,revision:3,items:[...kept,malformed,newValid,wrongClip]});
+assert(api.isVisible());e('pmm-update-accept').events.click();
+assert.equal(data.towhid.length,3);assert.equal(clips.length,2);assert.equal(ng.sermons.length,2);
+console.log('PASS: all seven sections reuse native art, playback/catalog, photo wheel, reading panels; no duplication or lost originals; mixed invalid records cannot block valid updates');

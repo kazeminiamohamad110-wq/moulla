@@ -1,0 +1,53 @@
+name: Owner v153 five isolated fixes (no deployment)
+on:
+  push:
+    branches: [fix/owner-v153-five-safe-fixes]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: github.ref == 'refs/heads/fix/owner-v153-five-safe-fixes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify source lock and preserve every original image, font and text
+        run: |
+          python3 scripts/verify_owner_v153_candidate.py
+          git diff --exit-code d039ff2b430a1a5256fbb1b3545f39bea643c669 -- app/src/main/assets/images app/src/main/assets/fonts app/src/main/assets/pmm-transcripts manager-app
+          node scripts/build_cloudflare_single_file.mjs
+          git diff --exit-code -- online-content/cloudflare-dashboard-single-file.js
+      - name: Isolated API, fault recovery and existing regression tests
+        run: |
+          set -euo pipefail
+          node scripts/test_owner_v153_five_fixes.mjs
+          for t in test_v153_feedback.mjs test_v153_feedback_ui.cjs test_v152_worker.mjs test_v152_online_transcripts.mjs test_pmm_content_server.mjs test_v152_transcript_audio.cjs test_v152_bundled_content.cjs test_owner_all_native_content_parity.cjs test_owner_online_life_visual_match.cjs test_owner_v124_seven_fixes.cjs test_owner_v128_recent_task_audio.cjs test_owner_v129_touch97.cjs test_v16_back_navigation.js test_owner_v118_back_notes.cjs test_course_state_compat.js test_owner_v122_content_startup.cjs test_v152_reader_r4.cjs; do node "scripts/$t"; done
+          node scripts/test_pmm_content_server.mjs --single-file
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build only independent DEBUG with no owner signing secrets
+        run: |
+          python3 optimization/prepare_lossless_assets.py
+          gradle --no-daemon :app:assembleDebug -PpmmLosslessAssets=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Moulla-v153-five-fixes-DEBUG
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

@@ -1,3 +1,4 @@
+import {bindCoordinator} from './fixtures/pmm_coordinator.mjs';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -19,9 +20,10 @@ function makeKV(){
 }
 
 for(const file of ['worker.js','cloudflare-dashboard-single-file.js']){
- const {default:app}=await import('../online-content/'+file+'?feedback-test');
+ const {default:app,PmmWriteCoordinator}=await import('../online-content/'+file+'?feedback-test');
  const kv=makeKV();
  const env={PMM_CONTENT:kv,PMM_ADMIN_PASSWORD:'FEEDBACK-TEST-ADMIN-PASSWORD-ONLY',PMM_SESSION_SECRET:'FEEDBACK-TEST-SESSION-SECRET-ONLY-0123456789'};
+ bindCoordinator(env,PmmWriteCoordinator);
  const origin='https://test.example';let cookie='';
  const request=(path,{method='GET',body,contentType='application/json',headers={}}={})=>app.fetch(new Request(origin+path,{method,headers:{origin:headers.origin===undefined?origin:headers.origin,...(cookie?{cookie}:{}),...(contentType?{'content-type':contentType}:{}),...Object.fromEntries(Object.entries(headers).filter(([k])=>k!=='origin'))},body}),env);
  const submit=(payload,ip='198.51.100.10')=>request('/api/feedback',{method:'POST',contentType:'text/plain;charset=UTF-8',headers:{origin:'null','cf-connecting-ip':ip},body:JSON.stringify({...payload,formStartedAt:Date.now()-2500})});
@@ -54,7 +56,7 @@ for(const file of ['worker.js','cloudflare-dashboard-single-file.js']){
  res=await request('/api/manager/login',{method:'POST',body:JSON.stringify({password:'wrong-password'}) ,headers:{'cf-connecting-ip':'192.0.2.9'}});assert.equal(res.status,401);
  res=await request('/api/manager/login',{method:'POST',body:JSON.stringify({password:env.PMM_ADMIN_PASSWORD}),headers:{'cf-connecting-ip':'192.0.2.10'}});assert.equal(res.status,200);const managerToken=(await res.json()).token;assert.ok(managerToken);
  res=await app.fetch(new Request(origin+'/api/admin/feedback?limit=100',{headers:{authorization:'Bearer '+managerToken}}),env);assert.equal(res.status,200);
- res=await app.fetch(new Request(origin+'/api/admin/feedback/status',{method:'POST',headers:{authorization:'Bearer '+managerToken,'content-type':'application/json'},body:JSON.stringify({key:target.key,status:'archived'})}),env);assert.equal(res.status,200);
+ res=await app.fetch(new Request(origin+'/api/admin/feedback/status',{method:'POST',headers:{authorization:'Bearer '+managerToken,'content-type':'application/json'},body:JSON.stringify({key:target.key,status:'archived',expectedUpdatedAt:changed.item.updatedAt})}),env);assert.equal(res.status,200);
  res=await app.fetch(new Request(origin+'/api/admin/state',{headers:{authorization:'Bearer '+managerToken}}),env);assert.equal(res.status,403,'feedback-manager token must not access the publishing/content admin APIs');
  res=await app.fetch(new Request(origin+'/api/admin/publish',{method:'POST',headers:{authorization:'Bearer '+managerToken,'content-type':'application/json'},body:JSON.stringify({section:'towhid',title:'نباید منتشر شود',url:'https://www.aparat.com/v/test'})}),env);assert.equal(res.status,403,'feedback-manager token must never publish content');
  res=await app.fetch(new Request(origin+'/api/manager/logout',{method:'POST',headers:{authorization:'Bearer '+managerToken}}),env);assert.equal(res.status,200);

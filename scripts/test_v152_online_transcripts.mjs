@@ -1,3 +1,4 @@
+import {bindCoordinator} from './fixtures/pmm_coordinator.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -9,9 +10,10 @@ const actual=JSON.parse(read('owner-content/items/57642ffc-392e-46f9-bb90-d4a245
 const original={schema:1,revision:2,items:[actual]};
 const testText='متن آزمایشی فقط برای آزمون\nنَصّ عربي\n<img src=x onerror=alert(1)>\n  پایان  ';
 for(const file of ['worker.js','cloudflare-dashboard-single-file.js']){
- const {default:worker}=await import('../online-content/'+file);
+ const {default:worker,PmmWriteCoordinator}=await import('../online-content/'+file);
  const memory=new Map([['manifest-v1',JSON.stringify(original)]]), origin='https://test.example';
  const env={PMM_ADMIN_PASSWORD:'test-password-only-12345',PMM_SESSION_SECRET:'test-secret-only-12345678901234567890',PMM_CONTENT:{async get(k,f){const v=memory.get(k);return f==='json'&&v?JSON.parse(v):v??null},async put(k,v){memory.set(k,v)}}};
+ bindCoordinator(env,PmmWriteCoordinator);
  let cookie='';
  const send=(path,data,headers={})=>worker.fetch(new Request(origin+path,{method:data===undefined?'GET':'POST',headers:{origin,cookie,'content-type':'application/json',...headers},body:data===undefined?undefined:JSON.stringify(data)}),env);
  const save=(text,rev=2,id=actual.id,headers={})=>send('/api/admin/transcript',{id,expectedRevision:rev,text},headers);

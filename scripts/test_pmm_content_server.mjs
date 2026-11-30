@@ -1,8 +1,9 @@
+import {bindCoordinator} from './fixtures/pmm_coordinator.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const modulePath=process.argv.includes('--single-file')?'../online-content/cloudflare-dashboard-single-file.js':'../online-content/worker.js';
-const {default:app}=await import(modulePath);
+const {default:app,PmmWriteCoordinator}=await import(modulePath);
 const memory=new Map();
 const metadata=new Map();
 const env={
@@ -15,6 +16,7 @@ const env={
    async delete(k){memory.delete(k);metadata.delete(k);}
  }
 };
+bindCoordinator(env,PmmWriteCoordinator);
 const origin='https://owner-content.test';
 const call=(path,{method='GET',body,headers={},cookie}={})=>{
  const h=new Headers(headers);
