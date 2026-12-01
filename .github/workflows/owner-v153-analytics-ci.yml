@@ -1,0 +1,73 @@
+name: Owner v153 analytics candidate (isolated APKs, no deployment)
+on:
+  push:
+    branches: [feature/owner-v153-analytics-isolated]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-build:
+    if: github.ref == 'refs/heads/feature/owner-v153-analytics-isolated'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify locks and all historical content
+        run: |
+          python3 scripts/verify_owner_v153_candidate.py
+          git diff --exit-code 2b0bd2f18599f639e18e2c28fe9732cb2507f44a -- app/src/main/assets/images app/src/main/assets/fonts app/src/main/assets/pmm-transcripts owner-content app/src/main/assets/index.html
+          node scripts/build_cloudflare_single_file.mjs
+          git diff --exit-code -- online-content/cloudflare-dashboard-single-file.js
+          node --check app/src/main/assets/pmm_online_updates.js
+          node --check app/src/main/assets/pmm_offline_course.js
+          node --check online-content/worker.js
+      - name: Existing regression tests and analytics runtime test
+        run: |
+          set -euo pipefail
+          for t in test_owner_v153_five_fixes.mjs test_v153_feedback.mjs test_v153_feedback_ui.cjs test_v152_worker.mjs test_v152_online_transcripts.mjs test_pmm_content_server.mjs test_v152_transcript_audio.cjs test_v152_bundled_content.cjs test_owner_all_native_content_parity.cjs test_owner_online_life_visual_match.cjs test_owner_v124_seven_fixes.cjs test_owner_v128_recent_task_audio.cjs test_owner_v129_touch97.cjs test_v16_back_navigation.js test_owner_v118_back_notes.cjs test_course_state_compat.js test_owner_v122_content_startup.cjs test_v152_reader_r4.cjs; do node "scripts/$t"; done
+          node scripts/test_pmm_content_server.mjs --single-file
+          npm install --no-save --no-package-lock --ignore-scripts miniflare@4.20260730.0
+          node scripts/test_owner_v153_workerd.mjs
+          node scripts/test_owner_v153_analytics_workerd.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Existing manager policy test
+        run: |
+          mkdir -p "$RUNNER_TEMP/manager-tests"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/manager-tests" manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/ManagerPolicy.java manager-app/tests/ManagerPolicyTest.java
+          java -cp "$RUNNER_TEMP/manager-tests" ir.nahj.towhidkarbordi.manager.ManagerPolicyTest
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Build two independent debug APKs, never use owner keys
+        run: |
+          python3 optimization/prepare_lossless_assets.py
+          gradle --no-daemon :app:assembleDebug -PpmmLosslessAssets=true
+          gradle -p manager-app --no-daemon :app:assembleDebug
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/PayeMenbareMola-v153-Analytics-DEBUG.apk
+          cp manager-app/app/build/outputs/apk/debug/app-debug.apk dist/PayeMenbareMola-Manager-Analytics-DEBUG.apk
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          "$bt/apksigner" verify dist/PayeMenbareMola-v153-Analytics-DEBUG.apk
+          "$bt/apksigner" verify dist/PayeMenbareMola-Manager-Analytics-DEBUG.apk
+          "$bt/aapt" dump badging dist/PayeMenbareMola-v153-Analytics-DEBUG.apk | grep -F "name='ir.nahj.towhidkarbordi.ownerrebuilddebug'"
+          "$bt/aapt" dump badging dist/PayeMenbareMola-Manager-Analytics-DEBUG.apk | grep -F "name='ir.nahj.towhidkarbordi.manager.analyticsdebug'"
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PMM-Analytics-DEBUG-APKs
+          path: dist/
+          if-no-files-found: error

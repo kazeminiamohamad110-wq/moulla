@@ -43,6 +43,8 @@ final class FeedbackApi {
         }finally{c.disconnect();}
     }
 
+    JSONObject analytics(String token) throws Exception { return request("GET",ManagerPolicy.ANALYTICS,token,null); }
+
     JSONObject inbox(String token,String cursor) throws Exception {
         String path=ManagerPolicy.INBOX+"?limit=50";
         if(cursor!=null&&!cursor.isEmpty()){

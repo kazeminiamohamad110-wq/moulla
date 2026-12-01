@@ -130,7 +130,7 @@ public final class MainActivity extends Activity {
         disposeWebView();
         screen("پنل جامع مالک — نسخه ۱٫۱");
         add(root,text("خوش آمدید",21,GREEN,true));
-        add(root,text("دو بخش مدیریتی در یک برنامه؛ پنل محتوای وب اصلی درون برنامه باز می‌شود و صندوق پیام‌ها همچنان بومی و مستقل باقی می‌ماند.",15,INK,false));
+        add(root,text("مدیریت محتوا، صندوق پیام‌ها و آمار اختیاری استفاده از برنامه؛ هر سه بخش مستقل هستند.",15,INK,false));
         LinearLayout contentCard=column();contentCard.setBackground(rounded(Color.WHITE));contentCard.setPadding(dp(16),dp(14),dp(16),dp(14));
         add(contentCard,text("مدیریت محتوای برنامه",19,GREEN,true));
         add(contentCard,text("همان پنل وب قبلی، با همان فرم‌ها و امکانات: انتشار مطلب، مدیریت بخش‌ها، بارگذاری تصویر و کاور، ویرایش متن جلسه و حذف مطلب.",14,INK,false));
@@ -139,7 +139,58 @@ public final class MainActivity extends Activity {
         add(feedbackCard,text("پیشنهادات و انتقادات کاربران",19,GREEN,true));
         add(feedbackCard,text("مشاهده پیام‌ها، اطلاعات تماس اختیاری، فیلتر پیام‌ها، علامت‌گذاری بررسی و بایگانی بدون حذف.",14,INK,false));
         add(feedbackCard,btn("ورود به صندوق پیام‌ها",v->openFeedback()));add(root,feedbackCard);
+        LinearLayout analyticsCard=column();analyticsCard.setBackground(rounded(Color.WHITE));analyticsCard.setPadding(dp(16),dp(14),dp(16),dp(14));
+        add(analyticsCard,text("آمار استفاده از برنامه",19,GREEN,true));
+        add(analyticsCard,text("ورود روزانه، رتبه‌بندی بخش‌ها، نصب‌های فعال و دوره آفلاین؛ فقط آمار مشارکت‌کنندگان در ثبت اختیاری.",14,INK,false));
+        add(analyticsCard,btn("مشاهده آمار",v->openAnalytics()));add(root,analyticsCard);
         add(root,btn("خروج امن از حساب مدیریت",v->confirmLogout()));
+    }
+
+    private void openAnalytics(){
+        if(token==null){showLogin();return;}
+        if(busy)return;
+        disposeWebView();screen("آمار اختیاری استفاده");
+        final LinearLayout target=root;
+        LinearLayout toolbar=horizontal();
+        homeButton=btn("خانه",v->showHome());refreshButton=btn("تازه‌سازی",v->openAnalytics());
+        pair(toolbar,homeButton,refreshButton);add(root,toolbar);
+        add(root,text("روز بر اساس ساعت ایران؛ نصب فعال یعنی نصب دارای ورود در ۳۰ روز اخیر. فقط دستگاه‌های مشارکت‌کننده شمارش می‌شوند.",13,INK,false));
+        final LinearLayout report=column();add(root,report);
+        final String session=token;
+        task("در حال دریافت آمار…",()->api.analytics(session),data->{
+            if(root!=target)return;
+            note("");report.removeAllViews();
+            add(report,text("تاریخ: "+data.optString("day"),16,GREEN,true));
+            addMetric(report,"کل ورود امروز",data.getLong("dailyOpens"));
+            addMetric(report,"نصب فعال (۳۰ روز)",data.getLong("activeInstalls"));
+            addMetric(report,"تنظیم‌کنندگان فعال دوره (۳۰ روز)",data.getLong("courseConfiguredActiveInstalls"));
+            addMetric(report,"فعالان دوره در ۳۰ روز",data.getLong("courseActiveInstalls"));
+            addMetric(report,"فعالان دوره امروز",data.getLong("courseDailyActiveInstalls"));
+            addRank(report,"پرکاربردترین بخش‌ها امروز",data.getJSONArray("dailySections"));
+            addRank(report,"پرکاربردترین بخش‌ها از آغاز ثبت",data.getJSONArray("allTimeSections"));
+            add(report,text("تعداد ورود در روزهای اخیر",17,GREEN,true));
+            JSONArray series=data.getJSONArray("dailySeries");
+            if(series.length()==0)add(report,text("هنوز آماری ثبت نشده است.",14,INK,false));
+            for(int i=series.length()-1;i>=0;i--){
+                JSONObject row=series.getJSONObject(i);
+                add(report,text(row.getString("day")+"   |   "+row.getLong("opens"),15,INK,false));
+            }
+        },false);
+    }
+    private void addMetric(LinearLayout into,String label,long value){
+        LinearLayout card=column();card.setPadding(dp(12),dp(10),dp(12),dp(10));card.setBackground(rounded(Color.WHITE));
+        add(card,text(label,14,INK,false));add(card,text(String.format(new java.util.Locale("fa","IR"),"%,d",value),24,GREEN,true));add(into,card);
+    }
+    private String analyticsSection(String value){
+        switch(value){case "nahj_audio":return "نهج‌البلاغه";case "towhid":return "توحید کاربردی";case "see_god":return "دیدن خدا در زندگی";case "kafi":return "کافی";case "videos":return "کلیپ‌ها";case "photo_quotes":return "عکس‌نوشته‌ها";case "guest_sentence_new":return "مهمان مولا";case "offline_course":return "دوره آفلاین";default:return "نامشخص";}
+    }
+    private void addRank(LinearLayout into,String title,JSONArray data)throws Exception{
+        add(into,text(title,17,GREEN,true));
+        if(data.length()==0){add(into,text("هنوز آماری ثبت نشده است.",14,INK,false));return;}
+        for(int i=0;i<data.length();i++){
+            JSONObject row=data.getJSONObject(i);
+            add(into,text((i+1)+". "+analyticsSection(row.getString("section"))+"   |   "+row.getLong("visits"),15,INK,i==0));
+        }
     }
 
     private void openFeedback(){

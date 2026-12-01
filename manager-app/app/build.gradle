@@ -13,5 +13,8 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    buildTypes { release { minifyEnabled false } }
+    buildTypes {
+        debug { applicationIdSuffix '.analyticsdebug'; versionNameSuffix '-analytics-debug' }
+        release { minifyEnabled false }
+    }
 }

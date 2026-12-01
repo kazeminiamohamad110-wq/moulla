@@ -12,9 +12,11 @@ final class ManagerPolicy {
     static final String LOGOUT = "/api/admin/logout";
     static final String INBOX = "/api/admin/feedback";
     static final String UPDATE = "/api/admin/feedback/status";
+    static final String ANALYTICS = "/api/analytics/report";
 
     static boolean allowed(String method,String path) {
         return ("POST".equals(method)&&(LOGIN.equals(path)||LOGOUT.equals(path)||UPDATE.equals(path)))
+            ||("GET".equals(method)&&ANALYTICS.equals(path))
             ||("GET".equals(method)&&path.startsWith(INBOX+"?limit=50")
                 &&(path.equals(INBOX+"?limit=50")||path.startsWith(INBOX+"?limit=50&cursor=")));
     }

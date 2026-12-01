@@ -15,6 +15,9 @@ public class ManagerPolicyTest {
         yes(!ManagerPolicy.allowed("POST","/api/manager/login"));
         yes(!ManagerPolicy.allowed("POST","/api/admin/delete"));
         yes(!ManagerPolicy.allowed("GET","/api/admin/state"));
+        yes(ManagerPolicy.allowed("GET",ManagerPolicy.ANALYTICS));
+        yes(!ManagerPolicy.allowed("POST",ManagerPolicy.ANALYTICS));
+        yes(!ManagerPolicy.allowed("GET",ManagerPolicy.ANALYTICS+"?raw=true"));
         yes(!ManagerPolicy.allowed("POST",ManagerPolicy.INBOX));
         yes(ManagerPolicy.key("feedback:item:1234567890123:12345678-1234-1234-1234-123456789abc"));
         yes(!ManagerPolicy.key("manifest-v1"));yes(!ManagerPolicy.status("deleted"));
