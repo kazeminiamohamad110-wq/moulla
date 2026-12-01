@@ -91,7 +91,7 @@ function loadState(){
  }catch(_){return blankState()}
 }
 function saveState(){
- try{localStorage.setItem(KEY,JSON.stringify(state));return true}
+ try{localStorage.setItem(KEY,JSON.stringify(state));try{window.PMM_ANALYTICS?.courseConfiguration(!!(state.accepted&&state.plan))}catch(_){}return true}
  catch(_){showToast('ذخیره اطلاعات در حافظه گوشی ممکن نشد. فضای ذخیره‌سازی را بررسی کنید.');return false}
 }
 function todayKey(){return logic.dateKey(new Date())}
@@ -348,6 +348,7 @@ function syncNativePlayback(){
  // The service counts ACTUAL playing wall time, even when the user leaves
  // this page/the app. Seeking does not increase its listened counter.
  const listened=Math.max(before.listened,Math.max(0,Number(snapshot.listened)||0));
+ if(listened>before.listened&&state.accepted&&state.plan)try{window.PMM_ANALYTICS?.courseEngagement()}catch(_){}
  const position=snapshot.active?Math.max(0,Number(snapshot.position)||0):
    snapshot.finished?0:
    Number(snapshot.saved)>0?Math.max(0,Number(snapshot.saved)):before.position;
@@ -397,7 +398,7 @@ audio.addEventListener('timeupdate',()=>{
   const delta=now-lastObservedTime;
   const elapsed=lastObservedWall===null?0:Math.max(0,(wall-lastObservedWall)/1000);
   const allowed=Math.max(4,(elapsed+1.5)*Math.max(.75,Number(audio.playbackRate)||1));
-  if(delta>0&&delta<=allowed){const old=getPosition(activeTrack.id);setPosition(activeTrack.id,{listened:Math.min(Number.isFinite(audio.duration)?audio.duration:86400,old.listened+delta)});}
+  if(delta>0&&delta<=allowed){const old=getPosition(activeTrack.id);setPosition(activeTrack.id,{listened:Math.min(Number.isFinite(audio.duration)?audio.duration:86400,old.listened+delta)});if(state.accepted&&state.plan)try{window.PMM_ANALYTICS?.courseEngagement()}catch(_){};}
  }
  lastObservedTime=now;lastObservedWall=wall;
  if(Date.now()-lastPersistedAt>=1800){persistPosition();lastPersistedAt=Date.now();}

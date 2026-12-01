@@ -18,3 +18,12 @@ class_name = "PmmWriteCoordinator"
 [[migrations]]
 tag = "pmm-write-coordinator-v1"
 new_sqlite_classes = ["PmmWriteCoordinator"]
+
+# Separate optional analytics binding, never use PMM_CONTENT for analytics.
+[[durable_objects.bindings]]
+name = "PMM_ANALYTICS"
+class_name = "PmmAnalytics"
+
+[[migrations]]
+tag = "pmm-analytics-v1"
+new_sqlite_classes = ["PmmAnalytics"]

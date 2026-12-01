@@ -336,3 +336,67 @@ window.PMM_CONTENT_UPDATES=Object.freeze({
 // The Android host calls checkContentUpdates() on each fresh application load.
 // No permission for remote server to inject scripts, HTML, Android intents, or arbitrary native actions.
 })();
+/* Optional aggregate analytics. Separate storage, no content or reminder changes. */
+(function(){
+'use strict';
+if(!window.PMMNative||typeof window.PMMNative.getAppVersion!=='function'||typeof document.addEventListener!=='function'||typeof MutationObserver==='undefined')return;
+const KEY='pmm.analytics.v3',DAY=86400000,GAP=1800000;
+const ENDPOINT='https://pmm-content-updates.kazeminia-mohamad110.workers.dev/api/analytics/events';
+const ids=new Set(['nahj_audio','towhid','see_god','kafi','videos','photo_quotes','guest_sentence_new','offline_course']);
+const routeMap={nahj:'nahj_audio',towhid:'towhid',life:'see_god',kafi:'kafi',clips:'videos'};
+let s=null,inFlight=false,epoch=0,lastRoute='',retryAt=0,queuedTimer=0;
+function uuid(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)}
+function day(at){return new Date(at+12600000).toISOString().slice(0,10)}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(s));return true}catch(_){s=null;return false}}
+try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved&&saved.enabled===true&&typeof saved.install==='string'&&Array.isArray(saved.queue))s=saved}catch(_){}
+function record(type,extra){if(!s)return false;try{const at=Date.now();s.queue=s.queue.filter(e=>e.at>=at-6*DAY&&e.at<=at+300000).slice(-199);s.queue.push(Object.assign({id:uuid(),at,type},extra||{}));return persist()}catch(_){return false}}
+function schedule(){if(!s||queuedTimer)return;queuedTimer=setTimeout(()=>{queuedTimer=0;flush()},1500)}
+async function flush(){
+ if(!s||inFlight||Date.now()<retryAt||!navigator.onLine)return;
+ const now=Date.now();s.queue=s.queue.filter(e=>e.at>=now-6*DAY&&e.at<=now+300000);if(!persist()||!s.queue.length)return;
+ const gen=epoch,events=s.queue.slice(0,100),sent=new Set(events.map(e=>e.id));inFlight=true;
+ let ctl,timer;
+ try{
+  if(typeof AbortController!=='undefined'){ctl=new AbortController();timer=setTimeout(()=>ctl.abort(),8000)}
+  const res=await fetch(ENDPOINT,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify({install:s.install,events}),credentials:'omit',signal:ctl?ctl.signal:undefined});
+  if(!res.ok)throw Error('analytics unavailable');
+  const out=await res.json();
+  if(!Number.isInteger(out.accepted)||!Number.isInteger(out.duplicates)||out.accepted<0||out.duplicates<0||out.accepted+out.duplicates!==events.length)throw Error('bad acknowledgement');
+  if(s&&gen===epoch){s.queue=s.queue.filter(e=>!sent.has(e.id));persist();retryAt=0;}
+ }catch(_){retryAt=Date.now()+120000}
+ finally{if(timer)clearTimeout(timer);inFlight=false;if(s&&s.queue.length&&Date.now()>=retryAt)schedule()}
+}
+function touch(){if(s){s.lastActivity=Date.now();persist()}}
+function courseConfiguration(configured){if(!s||typeof configured!=='boolean')return;const d=day(Date.now());if(s.configDay===d&&s.configured===configured)return;if(record('course_configuration',{configured})){s.configDay=d;s.configured=configured;persist();schedule()}}
+function courseEngagement(){if(!s)return;const d=day(Date.now());if(s.courseDay===d)return;if(record('course_engagement')){s.courseDay=d;persist();schedule()}}
+function snapshot(){try{const status=window.PMM_OFFLINE_COURSE?.getStatus?.();if(status)courseConfiguration(!!(status.accepted&&status.plan))}catch(_){}}
+function activeRoute(){
+ const scene=document.getElementById('scene'),course=document.getElementById('offline-course-scroll');
+ if(course&&!course.hidden&&scene?.dataset.screen==='offline-course')return 'offline_course';
+ const view=window.PMM_V7?.getState?.();if(!view)return '';
+ if(view.screen==='wisdom'||view.screen==='guest')return 'guest_sentence_new';
+ if(view.screen==='gallery')return 'photo_quotes';
+ if(view.legacyVisible&&['list','player'].includes(view.screen))return routeMap[view.section]||'';
+ return '';
+}
+function refreshRoute(){try{if(!s)return;const key=activeRoute();if(key!==lastRoute){lastRoute=key;if(ids.has(key)){record('section_view',{section:key});touch();schedule()}}}catch(_){}}
+function foreground(){try{if(!s)return;const now=Date.now();if(!Number.isFinite(s.lastActivity)||now<s.lastActivity||now-s.lastActivity>=GAP){record('app_open');lastRoute=''}touch();snapshot();refreshRoute();schedule()}catch(_){}}
+function toggle(){try{
+ if(s){if(!window.confirm('ارسال آمار اختیاری متوقف شود؟ آمار تجمیعی گذشته باقی می‌ماند.'))return;epoch++;s=null;localStorage.removeItem(KEY);lastRoute='';}
+ else{if(!window.confirm('ارسال آمار اختیاری استفاده از برنامه؟ فقط شناسه تصادفی نصب، زمان ورود، بخش‌های کلی و وضعیت تنظیم و فعالیت دوره ارسال می‌شود. هیچ نام، شماره، متن یادداشت یا مکان ارسال نمی‌شود. عدم پذیرش تأثیری بر برنامه ندارد.'))return;epoch++;s={enabled:true,install:uuid(),queue:[],lastActivity:null};if(persist())foreground()}
+ decorate();
+ }catch(_){}}
+function decorate(){try{const menu=document.querySelector('.about-menu');if(!menu)return;let b=document.getElementById('pmm-analytics-consent');if(!b){b=document.createElement('button');b.type='button';b.id='pmm-analytics-consent';b.className='about-entry';b.addEventListener('click',toggle);menu.appendChild(b)}const label=s?'ارسال آمار اختیاری: فعال (توقف)':'ارسال آمار اختیاری: غیرفعال (فعال‌سازی)';if(b.textContent!==label)b.textContent=label;}catch(_){}}
+window.PMM_ANALYTICS=Object.freeze({courseConfiguration,courseEngagement});
+let routeTimer=0;
+function checkSoon(){if(routeTimer)return;routeTimer=setTimeout(()=>{routeTimer=0;decorate();refreshRoute()},0)}
+document.addEventListener('click',()=>{touch();checkSoon()},{capture:true,passive:true});
+window.addEventListener('pmm:app-foreground',foreground);
+window.addEventListener('online',()=>{retryAt=0;schedule()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)touch();else foreground()});
+const scene=document.getElementById('scene'),content=document.getElementById('contents');
+if(scene)new MutationObserver(checkSoon).observe(scene,{attributes:true,attributeFilter:['data-screen']});
+if(content)new MutationObserver(checkSoon).observe(content,{childList:true});
+setTimeout(()=>{decorate();foreground()},900);
+setInterval(()=>{if(s&&!document.hidden){snapshot();refreshRoute();if(Date.now()>=retryAt)schedule()}},60000);
+})();
