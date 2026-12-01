@@ -164,6 +164,7 @@ function validImageMagic(bytes,type) {
 export default {
   async fetch(req,env){
     const u=new URL(req.url),path=u.pathname,method=req.method;
+    if(path==='/api/analytics/events'||path==='/api/analytics/report')return analyticsRoute(req,env,path);
     if(path==='/admin'&&method==='GET'){
       return new Response(ADMIN_HTML,{headers:textHeaders});
     }
@@ -366,3 +367,105 @@ export default {
     return deny(404,'مسیر یافت نشد.');
   }
 };
+
+// Completely separate durable database. No content/feedback KV writes.
+const analyticsSections=new Set(['nahj_audio','towhid','see_god','kafi','videos','photo_quotes','guest_sentence_new','offline_course']);
+const analyticsUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const analyticsDay=ms=>new Date(ms+12600000).toISOString().slice(0,10);
+const analyticsShift=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+function analyticsExact(obj,keys){return obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k))}
+// Analytics reports are restricted to the full owner-admin cookie session.
+// Limited feedback-manager bearer/cookie sessions are never allowed to view analytics.
+async function analyticsOwnerAuthStatus(req,env){
+ const auth=(req.headers.get('authorization')||'').match(/^Bearer\s+(.+)$/i);
+ const cookie=(req.headers.get('cookie')||'').match(/(?:^|;\s*)pmm_admin=([^;]+)/);
+ const token=cookie?cookie[1]:(auth?auth[1]:null);
+ if(!token)return 401;
+ try{
+  const parts=token.split('.');if(parts.length!==2)return 401;
+  const payload=JSON.parse(decode(parts[0]));
+  if(payload.scope!==undefined)return 403;
+ }catch(_){return 401;}
+ if(auth)return 401;
+ return await authorized(req,env)?200:401;
+}
+async function analyticsRoute(req,env,path){
+ if(path==='/api/analytics/events'){
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:FEEDBACK_CORS_HEADERS});
+  if(req.method!=='POST')return publicFeedbackResponse({ok:false,error:'method'},405);
+ }else{
+  if(req.method!=='GET')return deny(405,'method');
+  const ownerStatus=await analyticsOwnerAuthStatus(req,env);
+  if(ownerStatus!==200)return deny(ownerStatus,'owner_auth_required');
+ }
+ if(!env.PMM_ANALYTICS)return path.endsWith('/events')?publicFeedbackResponse({ok:false,error:'analytics_unavailable'},503):deny(503,'analytics_unavailable');
+ try{return await env.PMM_ANALYTICS.get(env.PMM_ANALYTICS.idFromName('analytics-v1')).fetch(req)}
+ catch(_){return path.endsWith('/events')?publicFeedbackResponse({ok:false,error:'analytics_unavailable'},503):deny(503,'analytics_unavailable')}
+}
+export class PmmAnalytics {
+ constructor(state){
+  this.state=state;this.sql=state.storage.sql;
+  for(const q of [
+   'CREATE TABLE IF NOT EXISTS seen(id TEXT PRIMARY KEY, day TEXT NOT NULL)',
+   'CREATE TABLE IF NOT EXISTS installs(id TEXT PRIMARY KEY,last_open TEXT,configured INTEGER NOT NULL DEFAULT 0,config_at INTEGER,last_course TEXT,last_seen TEXT NOT NULL)',
+   'CREATE TABLE IF NOT EXISTS days(day TEXT PRIMARY KEY,opens INTEGER NOT NULL DEFAULT 0)',
+   'CREATE TABLE IF NOT EXISTS sections(day TEXT NOT NULL,section TEXT NOT NULL,visits INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,section))',
+   'CREATE TABLE IF NOT EXISTS course_days(day TEXT NOT NULL,install TEXT NOT NULL,PRIMARY KEY(day,install))'
+  ])this.sql.exec(q);
+ }
+ rows(q,...p){return this.sql.exec(q,...p).toArray()}
+ valid(batch,now){
+  if(!analyticsExact(batch,['install','events'])||typeof batch.install!=='string'||!analyticsUUID.test(batch.install)||!Array.isArray(batch.events)||!batch.events.length||batch.events.length>100)return false;
+  return batch.events.every(e=>{
+   const extra=e?.type==='section_view'?['section']:e?.type==='course_configuration'?['configured']:[];
+   return analyticsExact(e,['id','at','type',...extra])&&typeof e.id==='string'&&analyticsUUID.test(e.id)&&Number.isSafeInteger(e.at)&&e.at>=now-7*86400000&&e.at<=now+300000&&['app_open','section_view','course_configuration','course_engagement'].includes(e.type)&&(e.type!=='section_view'||analyticsSections.has(e.section))&&(e.type!=='course_configuration'||typeof e.configured==='boolean');
+  });
+ }
+ prune(today){
+  this.sql.exec('DELETE FROM seen WHERE day<?',analyticsShift(today,-8));
+  this.sql.exec('DELETE FROM installs WHERE last_seen<?',analyticsShift(today,-35));
+  this.sql.exec('DELETE FROM course_days WHERE day<?',analyticsShift(today,-35));
+ }
+ ingest(batch,now){
+  const id=batch.install.toLowerCase(),today=analyticsDay(now);let accepted=0;
+  this.state.storage.transactionSync(()=>{
+   this.prune(today);
+   for(const e of batch.events){
+    const event=e.id.toLowerCase(),day=analyticsDay(Math.min(e.at,now));
+    if(this.rows('SELECT id FROM seen WHERE id=?',event).length)continue;
+    this.sql.exec('INSERT INTO seen(id,day) VALUES(?,?)',event,day);
+    this.sql.exec('INSERT INTO installs(id,last_seen) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last_seen=MAX(last_seen,excluded.last_seen)',id,day);
+    if(e.type==='app_open'){
+     this.sql.exec('INSERT INTO days(day,opens) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET opens=opens+1',day);
+     this.sql.exec('UPDATE installs SET last_open=? WHERE id=? AND (last_open IS NULL OR last_open<?)',day,id,day);
+    }else if(e.type==='section_view'){
+     this.sql.exec('INSERT INTO sections(day,section,visits) VALUES(?,?,1) ON CONFLICT(day,section) DO UPDATE SET visits=visits+1',day,e.section);
+    }else if(e.type==='course_configuration'){
+     this.sql.exec('UPDATE installs SET configured=?,config_at=? WHERE id=? AND (config_at IS NULL OR config_at<?)',Number(e.configured),e.at,id,e.at);
+    }else{
+     this.sql.exec('INSERT OR IGNORE INTO course_days(day,install) VALUES(?,?)',day,id);
+     this.sql.exec('UPDATE installs SET last_course=? WHERE id=? AND (last_course IS NULL OR last_course<?)',day,id,day);
+    }
+    accepted++;
+   }
+  });
+  return {ok:true,accepted,duplicates:batch.events.length-accepted};
+ }
+ report(now){
+  const today=analyticsDay(now),from=analyticsShift(today,-29);
+  this.state.storage.transactionSync(()=>this.prune(today));
+  const scalar=(q,...p)=>Number(this.rows(q,...p)[0]?.n||0);
+  const sections=(where,...p)=>this.rows('SELECT section,SUM(visits) AS visits FROM sections '+where+' GROUP BY section ORDER BY visits DESC,section ASC',...p);
+  return {ok:true,day:today,timeZone:'Asia/Tehran',dailyOpens:scalar('SELECT opens AS n FROM days WHERE day=?',today),dailySections:sections('WHERE day=?',today),allTimeSections:sections(''),activeWindow:{from,to:today,days:30},activeInstalls:scalar('SELECT COUNT(*) AS n FROM installs WHERE last_open BETWEEN ? AND ?',from,today),courseConfiguredActiveInstalls:scalar('SELECT COUNT(*) AS n FROM installs WHERE configured=1 AND last_open BETWEEN ? AND ?',from,today),courseActiveInstalls:scalar('SELECT COUNT(*) AS n FROM installs WHERE last_course BETWEEN ? AND ?',from,today),courseDailyActiveInstalls:scalar('SELECT COUNT(*) AS n FROM course_days WHERE day=?',today),dailySeries:this.rows('SELECT day,opens FROM days WHERE day BETWEEN ? AND ? ORDER BY day',from,today)};
+ }
+ async fetch(req){
+  const path=new URL(req.url).pathname,now=Date.now();
+  if(path==='/api/analytics/events'&&req.method==='POST'){
+   let batch;try{batch=await limitedJson(req,32768)}catch(_){return publicFeedbackResponse({ok:false,error:'invalid_batch'},400)}
+   if(!this.valid(batch,now))return publicFeedbackResponse({ok:false,error:'invalid_batch'},400);
+   return publicFeedbackResponse(this.ingest(batch,now));
+  }
+  if(path==='/api/analytics/report'&&req.method==='GET')return response(this.report(now));
+  return deny(404,'not_found');
+ }
+}
