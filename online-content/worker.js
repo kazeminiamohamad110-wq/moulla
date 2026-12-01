@@ -376,14 +376,18 @@ const analyticsShift=(day,n)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).
 function analyticsExact(obj,keys){return obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k))}
 // Analytics reports are restricted to the full owner-admin cookie session.
 // Limited feedback-manager bearer/cookie sessions are never allowed to view analytics.
-async function analyticsOwnerAuthorized(req,env){
+async function analyticsOwnerAuthStatus(req,env){
+ const auth=(req.headers.get('authorization')||'').match(/^Bearer\\s+(.+)$/i);
  const cookie=(req.headers.get('cookie')||'').match(/(?:^|;\\s*)pmm_admin=([^;]+)/);
- if(!cookie)return false;
+ const token=cookie?cookie[1]:(auth?auth[1]:null);
+ if(!token)return 401;
  try{
-  const parts=cookie[1].split('.');if(parts.length!==2)return false;
-  const payload=JSON.parse(decode(parts[0]));if(payload.scope!==undefined)return false;
- }catch(_){return false;}
- return !!(await authorized(req,env));
+  const parts=token.split('.');if(parts.length!==2)return 401;
+  const payload=JSON.parse(decode(parts[0]));
+  if(payload.scope!==undefined)return 403;
+ }catch(_){return 401;}
+ if(auth)return 401;
+ return await authorized(req,env)?200:401;
 }
 async function analyticsRoute(req,env,path){
  if(path==='/api/analytics/events'){
@@ -391,7 +395,8 @@ async function analyticsRoute(req,env,path){
   if(req.method!=='POST')return publicFeedbackResponse({ok:false,error:'method'},405);
  }else{
   if(req.method!=='GET')return deny(405,'method');
-  if(!await analyticsOwnerAuthorized(req,env))return deny(401,'owner_auth_required');
+  const ownerStatus=await analyticsOwnerAuthStatus(req,env);
+  if(ownerStatus!==200)return deny(ownerStatus,'owner_auth_required');
  }
  if(!env.PMM_ANALYTICS)return path.endsWith('/events')?publicFeedbackResponse({ok:false,error:'analytics_unavailable'},503):deny(503,'analytics_unavailable');
  try{return await env.PMM_ANALYTICS.get(env.PMM_ANALYTICS.idFromName('analytics-v1')).fetch(req)}

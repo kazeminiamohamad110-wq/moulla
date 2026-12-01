@@ -1238,8 +1238,8 @@
     "gradle.properties": "fb1a08d290b24dd0c275336ae8d8f59f5137b63f",
     "online-content/README_FA.md": "46ed6248050d10d2b54c018a304d9e9027a518cf",
     "online-content/admin-page.js": "fd4bad710a953e17edec6acf141f9468a2b4e4da",
-    "online-content/cloudflare-dashboard-single-file.js": "78164385b4ca3c05d1fbad3780610151513ebea2",
-    "online-content/worker.js": "7c2508eb010d8cd0eb3ee6cd95029d3eb1cb4b41",
+    "online-content/cloudflare-dashboard-single-file.js": "2231355f940dbf4646a3c2345b0f9daf2890b759",
+    "online-content/worker.js": "18281cfe0778f9e819e5ad7b34be82a188350efb",
     "online-content/wrangler.toml": "0cf2d0c38758a8a6adff1748ea6c12f6937c4501",
     "settings.gradle": "ae638a4f3f2bc4543a973a5373f5e514187a5cd3"
   },
