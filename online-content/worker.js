@@ -377,8 +377,8 @@ function analyticsExact(obj,keys){return obj&&typeof obj==='object'&&!Array.isAr
 // Analytics reports are restricted to the full owner-admin cookie session.
 // Limited feedback-manager bearer/cookie sessions are never allowed to view analytics.
 async function analyticsOwnerAuthStatus(req,env){
- const auth=(req.headers.get('authorization')||'').match(/^Bearer\\s+(.+)$/i);
- const cookie=(req.headers.get('cookie')||'').match(/(?:^|;\\s*)pmm_admin=([^;]+)/);
+ const auth=(req.headers.get('authorization')||'').match(/^Bearer\s+(.+)$/i);
+ const cookie=(req.headers.get('cookie')||'').match(/(?:^|;\s*)pmm_admin=([^;]+)/);
  const token=cookie?cookie[1]:(auth?auth[1]:null);
  if(!token)return 401;
  try{
