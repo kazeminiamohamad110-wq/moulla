@@ -1,0 +1,182 @@
+name: Owner-approved v153 analytics backend (safe, additive)
+on:
+  push:
+    branches:
+      - feature/owner-v153-analytics-live-safe
+  workflow_dispatch:
+    inputs:
+      deploy_analytics:
+        description: "Deploy the additive analytics Durable Object to the existing Worker"
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: pmm-v153-analytics-live-safe
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Verify generated Worker and v153 source lock
+        run: |
+          set -euo pipefail
+          node scripts/build_cloudflare_single_file.mjs
+          git diff --exit-code -- online-content/cloudflare-dashboard-single-file.js
+          python3 scripts/verify_owner_v153_candidate.py
+          node --check online-content/worker.js
+          node --check app/src/main/assets/pmm_online_updates.js
+          node --check app/src/main/assets/pmm_offline_course.js
+      - name: Existing feedback, transcript and content regression tests
+        run: |
+          set -euo pipefail
+          node scripts/test_v153_feedback.mjs
+          node scripts/test_v153_feedback_ui.cjs
+          node scripts/test_v152_online_transcripts.mjs
+          node scripts/test_v152_worker.mjs
+          node scripts/test_pmm_content_server.mjs --single-file
+      - name: Analytics and owner-manager policy tests
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-package-lock --ignore-scripts miniflare@4.20260730.0
+          node scripts/test_owner_v153_analytics_workerd.mjs
+          mkdir -p "$RUNNER_TEMP/manager-tests"
+          javac -encoding UTF-8 -d "$RUNNER_TEMP/manager-tests" manager-app/app/src/main/java/ir/nahj/towhidkarbordi/manager/ManagerPolicy.java manager-app/tests/ManagerPolicyTest.java
+          java -cp "$RUNNER_TEMP/manager-tests" ir.nahj.towhidkarbordi.manager.ManagerPolicyTest
+  deploy:
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_analytics == true && github.ref == 'refs/heads/feature/owner-v153-analytics-live-safe'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Preflight existing Worker, KV binding and owner secrets (read-only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          python3 - <<'PY'
+          import json,os,re,urllib.request
+          account=os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          token=os.environ["CLOUDFLARE_API_TOKEN"]
+          if not re.fullmatch(r"[0-9a-fA-F]{32}",account):
+              raise SystemExit("Invalid CLOUDFLARE_ACCOUNT_ID format.")
+          url=f"https://api.cloudflare.com/client/v4/accounts/{account}/workers/scripts/pmm-content-updates/settings"
+          req=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
+          with urllib.request.urlopen(req,timeout=25) as response:
+              payload=json.load(response)
+          if payload.get("success") is not True:
+              raise SystemExit("Cloudflare did not confirm the existing Worker settings.")
+          bindings=payload.get("result",{}).get("bindings",[])
+          by_name={item.get("name"):item for item in bindings}
+          kv=by_name.get("PMM_CONTENT",{})
+          if kv.get("type")!="kv_namespace" or not re.fullmatch(r"[0-9a-fA-F]{32}",str(kv.get("namespace_id",""))):
+              raise SystemExit("Existing PMM_CONTENT KV binding not found; no deployment attempted.")
+          for name in ("PMM_ADMIN_PASSWORD","PMM_SESSION_SECRET"):
+              if by_name.get(name,{}).get("type") not in ("secret_text","secret"):
+                  raise SystemExit("Existing owner secret missing: "+name+"; no deployment attempted.")
+          allowed={"PMM_CONTENT","PMM_ADMIN_PASSWORD","PMM_SESSION_SECRET","PMM_ANALYTICS"}
+          extra=set(by_name)-allowed
+          if extra:
+              raise SystemExit("Unexpected existing Worker bindings; stop to protect configuration: "+", ".join(sorted(extra)))
+          if "PMM_ANALYTICS" in by_name and "durable_object" not in str(by_name["PMM_ANALYTICS"].get("type","")):
+              raise SystemExit("PMM_ANALYTICS exists but is not a Durable Object binding.")
+          with open(os.environ["GITHUB_ENV"],"a") as f:
+              f.write("PMM_CONTENT_KV_ID="+kv["namespace_id"]+"\n")
+          print("PASS: existing Worker, exact PMM_CONTENT namespace and both owner secrets verified. No data read or changed.")
+          PY
+      - name: Snapshot current public content manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://pmm-content-updates.kazeminia-mohamad110.workers.dev
+          curl --fail --silent --show-error --max-time 25 "$base/api/manifest" -o "$RUNNER_TEMP/pmm-before.json"
+          python3 - <<'PY'
+          import json,os,pathlib
+          d=json.loads((pathlib.Path(os.environ["RUNNER_TEMP"])/"pmm-before.json").read_text())
+          assert d.get("schema")==1 and type(d.get("revision")) is int and isinstance(d.get("items"),list)
+          assert d["revision"]>=2 and any(x.get("id")=="57642ffc-392e-46f9-bb90-d4a245f8aa31" for x in d["items"])
+          print("PASS: production manifest valid; revision",d["revision"],"items",len(d["items"]))
+          PY
+      - name: Prepare temporary deployment config with existing KV and isolated SQLite analytics
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,pathlib
+          kv=os.environ["PMM_CONTENT_KV_ID"]
+          text='''name = "pmm-content-updates"
+          main = "cloudflare-dashboard-single-file.js"
+          compatibility_date = "2026-11-15"
+          workers_dev = true
+          keep_vars = true
+
+          [[kv_namespaces]]
+          binding = "PMM_CONTENT"
+          id = "'''+kv+'''"
+
+          [[durable_objects.bindings]]
+          name = "PMM_ANALYTICS"
+          class_name = "PmmAnalytics"
+
+          [[migrations]]
+          tag = "pmm-analytics-v1"
+          new_sqlite_classes = ["PmmAnalytics"]
+          '''
+          pathlib.Path("online-content/wrangler.analytics-ci.toml").write_text(text,encoding="utf-8")
+          PY
+      - name: Deploy additive analytics Worker version
+        working-directory: online-content
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4 deploy --config wrangler.analytics-ci.toml --keep-vars
+      - name: Verify analytics endpoint, feedback intake, private report and unchanged content
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://pmm-content-updates.kazeminia-mohamad110.workers.dev
+          event_status="$(curl -sS -D "$RUNNER_TEMP/analytics-headers.txt" -o "$RUNNER_TEMP/analytics-invalid.json" -w '%{http_code}' --max-time 15 -X POST -H 'Origin: https://pmm-test.invalid' -H 'Content-Type: text/plain;charset=UTF-8' --data '{}' "$base/api/analytics/events")"
+          test "$event_status" = 400
+          grep -i '^access-control-allow-origin: \*' "$RUNNER_TEMP/analytics-headers.txt"
+          report_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$base/api/analytics/report")"
+          test "$report_status" = 401
+          inbox_status="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$base/api/admin/feedback")"
+          test "$inbox_status" = 401 || test "$inbox_status" = 403
+          feedback_status="$(curl -sS -D "$RUNNER_TEMP/feedback-headers.txt" -o "$RUNNER_TEMP/feedback-invalid.json" -w '%{http_code}' --max-time 15 -X POST -H 'Origin: https://pmm-test.invalid' -H 'Content-Type: text/plain;charset=UTF-8' --data '{"type":"invalid"}' "$base/api/feedback")"
+          test "$feedback_status" = 400
+          grep -i '^access-control-allow-origin: \*' "$RUNNER_TEMP/feedback-headers.txt"
+          curl --fail --silent --show-error --max-time 25 "$base/api/manifest" -o "$RUNNER_TEMP/pmm-after.json"
+          python3 - <<'PY'
+          import json,os,pathlib
+          d=pathlib.Path(os.environ["RUNNER_TEMP"])
+          before=json.loads((d/"pmm-before.json").read_text())
+          after=json.loads((d/"pmm-after.json").read_text())
+          assert before==after,"Existing content manifest changed during analytics deployment."
+          print("PASS: manifest identical before/after; feedback endpoint still responds; analytics Durable Object is active.")
+          PY
+          echo "PASS: additive analytics Durable Object active; owner-only report protected; existing feedback and content remain intact." >> "$GITHUB_STEP_SUMMARY"
